@@ -1,0 +1,21 @@
+# What macOS itself ships for wired Xbox pads and racing wheels (read-only, 2026-12-25). No device was opened.
+# Host: 27.4 (26D5036g)
+
+## /System/Library/DriverExtensions/XboxGamepad.dext/Info.plist, every IOKit personality
+Xbox360Device        IOUSBHostDevice    idVendor=0x045e idProduct=0x028e
+Xbox360Gamepad       IOUSBHostInterface idVendor=0x045e idProduct=0x028e
+XboxEliteV2Device    IOUSBHostDevice    idVendor=0x045e idProduct=0x0b00
+XboxEliteV2Gamepad   IOUSBHostInterface idVendor=0x045e idProduct=0x0b00
+XboxOneSDevice       IOUSBHostDevice    idVendor=0x045e idProduct=0x02ea
+XboxOneSGamepad      IOUSBHostInterface idVendor=0x045e idProduct=0x02ea
+XboxSeriesXDevice    IOUSBHostDevice    idVendor=0x045e idProduct=0x0b12
+XboxSeriesXGamepad   IOUSBHostInterface idVendor=0x045e idProduct=0x0b12
+
+## Objective-C classes in GameController.framework whose name contains racingwheel, logitech, thrustmaster or fanatec
+GCRacingWheel
+GCRacingWheelInput
+GCRacingWheelInputState
+_GCLogitechRacingWheel
+_GCLogitechRacingWheelDeviceManager
+_GCRacingWheelManager
+_GCRacingWheelProductInformation

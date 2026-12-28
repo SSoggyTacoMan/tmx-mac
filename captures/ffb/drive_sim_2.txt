@@ -1,0 +1,29 @@
+[tmxffb] settings loaded, strength 1.00
+[tmxffb] loaded, telemetry 1.1
+[tmxffb] input ready: steering, gas, brake and 10 actions
+[tmxffb] driving
+[tmxffb] wheel connected
+[tmxffb] speed=0.0 km/h steering=+0.00 lateral=-0.00 spring=0.00 damper=0.00 force=+0.00 peak=0.00
+ 0.0 s: wheel +0.0461 gas 0.00 brake 0.00
+ 1.0 s: wheel +0.0461 gas 0.00 brake 0.00
+ 2.0 s: wheel +0.0461 gas 0.00 brake 0.00
+ 3.0 s: wheel +0.0455 gas 0.00 brake 0.00
+ 4.0 s: wheel +0.0455 gas 0.00 brake 0.00
+ 5.0 s: wheel +0.0449 gas 0.00 brake 0.00
+ 6.0 s: wheel +0.0449 gas 0.00 brake 0.00
+ 7.0 s: wheel +0.0449 gas 0.00 brake 0.00
+ 8.0 s: wheel +0.0449 gas 0.00 brake 0.00
+[tmxffb] speed=72.0 km/h steering=+0.15 lateral=-6.00 spring=0.29 damper=0.14 force=+0.30 peak=0.30
+ 9.0 s: wheel +0.0449 gas 0.00 brake 0.00
+10.0 s: wheel +0.0449 gas 0.00 brake 0.00
+11.0 s: wheel +0.0402 gas 0.00 brake 0.00
+12.0 s: wheel -0.0413 gas 0.00 brake 0.00
+13.0 s: wheel -0.0413 gas 0.00 brake 0.00
+14.0 s: wheel -0.0413 gas 0.00 brake 0.00
+15.0 s: wheel -0.0413 gas 0.00 brake 0.00
+16.0 s: wheel -0.0396 gas 0.00 brake 0.00
+[tmxffb] speed=72.0 km/h steering=+0.00 lateral=-0.00 spring=0.29 damper=0.14 force=+0.00 peak=0.30
+17.0 s: wheel -0.0390 gas 0.00 brake 0.00
+18.0 s: wheel -0.0384 gas 0.00 brake 0.00
+19.0 s: wheel -0.0384 gas 0.00 brake 0.00
+[tmxffb] stopped, forces are zero

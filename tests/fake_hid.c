@@ -1,0 +1,101 @@
+/*
+ * Replaces src/ffb/tmx_hid.c in tests, so they can never reach a real wheel.
+ * Records packets; tests look the functions below up by name.
+ */
+#include <stdatomic.h>
+#include <string.h>
+
+#include "tmx_hid.h"
+#include "tmx_wheel.h"
+
+struct tmx_hid {
+    int unused;
+};
+
+static struct tmx_hid wheel;
+static tmx_hid_report listener;
+static void *listener_ctx;
+static int delivered = -1;
+_Atomic int fake_present = 1, fake_opens, fake_closes, fake_packets, fake_bad, fake_spring, fake_level, fake_session,
+    fake_control; /* which of the reports below the wheel is in */
+
+static const uint8_t reports[][15] = {
+    {7, 0x17, 0x7f, 0xff, 3, 0xff, 3, 0xff, 3, 0, 0, 0, 0, 0, 0x0f},    /* at rest */
+    {7, 0xff, 0xff, 0xff, 3, 0, 0, 0xff, 3, 0, 0, 2, 0, 0, 2},          /* full right, gas, right paddle, d-pad right */
+    {7, 0, 0, 0, 0, 0xff, 3, 0xff, 3, 0, 0, 0x10, 0, 0, 0x0f},          /* full left, brake, A */
+    {7, 0x99, 0x99, 0xff, 3, 0xff, 3, 0xff, 3, 0, 0, 0, 0, 0, 0x0f},    /* 90 degrees right */
+};
+
+__attribute__((visibility("default"))) int fake_get(const char *what, int set)
+{
+    static const struct { const char *name; _Atomic int *value; } all[] = {
+        {"present", &fake_present}, {"opens", &fake_opens},   {"closes", &fake_closes}, {"packets", &fake_packets},
+        {"bad", &fake_bad},         {"spring", &fake_spring}, {"level", &fake_level},   {"session", &fake_session},
+        {"control", &fake_control},
+    };
+
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        if (!strcmp(all[i].name, what)) {
+            if (set >= 0)
+                *all[i].value = set;
+            return *all[i].value;
+        }
+    return -1000;
+}
+
+struct tmx_hid *tmx_hid_open(void)
+{
+    if (!fake_present)
+        return NULL;
+    fake_opens++;
+    return &wheel;
+}
+
+void tmx_hid_close(struct tmx_hid *h)
+{
+    (void)h;
+    fake_closes++;
+}
+
+size_t tmx_hid_read_now(struct tmx_hid *h, uint8_t *buf, size_t cap)
+{
+    (void)h, (void)cap;
+    delivered = fake_control;
+    memcpy(buf, reports[delivered], sizeof reports[0]);
+    return sizeof reports[0];
+}
+
+void tmx_hid_listen(struct tmx_hid *h, tmx_hid_report cb, void *ctx)
+{
+    (void)h;
+    listener = cb;
+    listener_ctx = ctx;
+}
+
+/* Asked once per loop of the worker thread, so this is also where reports arrive. */
+bool tmx_hid_gone(const struct tmx_hid *h)
+{
+    (void)h;
+    if (listener && delivered != fake_control) {
+        delivered = fake_control;
+        listener(listener_ctx, reports[delivered], sizeof reports[0]);
+    }
+    return !fake_present;
+}
+
+bool tmx_hid_write(void *h, const uint8_t *p, size_t len)
+{
+    (void)h;
+    if (!fake_present)
+        return false;
+    fake_packets++;
+    if (!tmx_packet_allowed(p, len))
+        fake_bad++;
+    if (p[0] == 0x42 && p[1] != 0x05)
+        fake_session = p[1] == 0x04;
+    if (p[0] == 0x05 && p[1] == 0x0e)
+        fake_spring = p[3];
+    if (p[0] == 0x03)
+        fake_level = (int8_t)p[3];
+    return true;
+}

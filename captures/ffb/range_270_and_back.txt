@@ -1,0 +1,15 @@
+before                 +1395
+before, again          +1395
+40 11 ff 3f (270 degrees): accepted
+after                  +4650
+after                  +4650
+after                  +4650
+after                  +4650
+-- back to 900
+before                 +4650
+before, again          +4650
+40 11 55 d5: accepted
+after                  +1395
+after                  +1395
+after                  +1395
+after                  +1395

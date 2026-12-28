@@ -1,0 +1,7 @@
+# USB configuration descriptors of a real TMX in its three modes.
+# Source: Windows driver logs in github.com/emtek995/TMX-driver (MIT), wheel.log.
+# b67e and b67f were later read from the author's wheel too, and are identical: captures/usb_descriptors*.txt
+# mode | descriptor
+b67e | 09 02 20 00 01 01 00 e0 32 09 04 00 00 02 ff 47 d0 00 07 05 01 03 40 00 04 07 05 81 03 40 00 04
+b65d | 09 02 29 00 01 01 00 e0 32 09 04 00 00 02 03 00 00 00 09 21 00 01 00 01 22 97 00 07 05 82 03 40 00 02 07 05 01 03 40 00 04
+b67f | 09 02 29 00 01 01 00 e0 32 09 04 00 00 02 03 00 00 00 09 21 11 01 00 01 22 82 00 07 05 82 03 40 00 02 07 05 01 03 40 00 04

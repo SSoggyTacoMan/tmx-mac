@@ -1,0 +1,7 @@
+# HID report descriptor of a real TMX in mode B67F, 130 bytes.
+# Source: Windows driver log in github.com/emtek995/TMX-driver (MIT), wheel.log. Reported by others.
+05 01 09 04 a1 01 09 01 a1 00 85 07 09 30 15 00 27 ff ff 00 00 35 00 47 ff ff 00 00 75 10 95 01
+81 02 09 31 26 ff 03 46 ff 03 81 02 09 35 81 02 09 36 81 02 81 03 05 09 19 01 29 0d 25 01 45 01
+75 01 95 0d 81 02 75 0b 95 01 81 03 05 01 09 39 25 07 46 3b 01 55 00 65 14 75 04 81 42 65 00 81
+03 85 0a 06 00 ff 09 0a 75 08 95 0e 26 ff 00 46 ff 00 91 02 85 02 09 02 81 02 09 14 85 14 81 02
+c0 c0

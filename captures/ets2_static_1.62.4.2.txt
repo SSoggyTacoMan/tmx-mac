@@ -1,0 +1,108 @@
+# Read-only static inspection of the ETS2 macOS build (2026-12-25). No game file was modified.
+
+## Identity
+game.log.txt: 00:00:09.027 : Euro Truck Simulator 2 init ver.1.62.4.2s (rev. 25ba9cb527ff)
+sha256 716f1b653e740c06e95698945f13f67d2fc912328105ff0efbf447e55f6fb696  eurotrucks2
+architectures: x86_64
+files next to the binary: eurotrucks2 (no plugins directory yet)
+
+## Entitlements
+com.apple.security.cs.allow-dyld-environment-variables true
+com.apple.security.cs.disable-library-validation true
+com.apple.security.device.audio-input true
+com.apple.security.get-task-allow true
+
+## Every HID, USB or force-feedback symbol the binary imports (nm -u)
+_IOHIDCheckAccess
+_IOHIDDeviceConformsTo
+_IOHIDDeviceCopyMatchingElements
+_IOHIDDeviceGetProperty
+_IOHIDDeviceGetValue
+_IOHIDDeviceRegisterInputValueCallback
+_IOHIDElementGetCookie
+_IOHIDElementGetLogicalMax
+_IOHIDElementGetLogicalMin
+_IOHIDElementGetName
+_IOHIDElementGetParent
+_IOHIDElementGetType
+_IOHIDElementGetUsage
+_IOHIDElementGetUsagePage
+_IOHIDManagerClose
+_IOHIDManagerCreate
+_IOHIDManagerOpen
+_IOHIDManagerRegisterDeviceMatchingCallback
+_IOHIDManagerRegisterDeviceRemovalCallback
+_IOHIDManagerScheduleWithRunLoop
+_IOHIDManagerSetDeviceMatchingMultiple
+_IOHIDManagerUnscheduleFromRunLoop
+_IOHIDRequestAccess
+_IOHIDValueGetElement
+_IOHIDValueGetIntegerValue
+
+## Plugin loader: directory scan and accepted suffixes (calls, compares and strings only)
+101ee9c9f:     	leaq	0x80e843(%rip), %rsi   ; "%s/plugins"
+101ee9d60:     	cmpl	$0x2, 0x28(%r15)
+101ee9d65:     	je	0x101ee9d50
+101ee9d6e:     	leaq	0x80e831(%rip), %rax   ; ".so"
+101ee9d8b:     	testb	%al, %al
+101ee9d8d:     	je	0x101ee9da0
+101ee9d99:     	jmp	0x101ee9dcb
+101ee9da0:     	leaq	0x80e803(%rip), %rax   ; ".dylib"
+101ee9dbd:     	testb	%al, %al
+101ee9dc9:     	je	0x101ee9d50
+
+## Plugin loader: dlopen and entry points
+101eea0e7:     	leaq	0x80e406(%rip), %rdi   ; "loading '%s' '%s'"
+101eea0fe:     	callq	0x1025fcd28   ; -> _dlopen
+101eea107:     	testq	%rax, %rax
+101eea10a:     	je	0x101eea176
+101eea10c:     	leaq	0x80e408(%rip), %rsi   ; "scs_telemetry_init"
+101eea116:     	callq	0x1025fcd2e   ; -> _dlsym
+101eea123:     	leaq	0x80e404(%rip), %rsi   ; "scs_telemetry_shutdown"
+101eea12a:     	callq	0x1025fcd2e   ; -> _dlsym
+101eea137:     	leaq	0x80e407(%rip), %rsi   ; "scs_input_init"
+101eea13e:     	callq	0x1025fcd2e   ; -> _dlsym
+101eea14b:     	leaq	0x80e402(%rip), %rsi   ; "scs_input_shutdown"
+101eea152:     	callq	0x1025fcd2e   ; -> _dlsym
+101eea15b:     	cmpq	$0x0, 0x8(%rbx)
+101eea160:     	je	0x101eea191
+101eea165:     	cmpq	$0x0, 0x18(%rbx)
+101eea16a:     	jne	0x101eea1d1
+101eea174:     	jmp	0x101eea1d1
+101eea176:     	callq	0x1025fcd22   ; -> _dlerror
+101eea17b:     	leaq	0x80e384(%rip), %rdi   ; "unable to load: '%s'"
+101eea18f:     	jmp	0x101eea1d1
+101eea19c:     	cmpq	$0x0, 0x18(%rbx)
+101eea1a1:     	jne	0x101eea1d1
+101eea1b7:     	leaq	0x80e3a9(%rip), %rdi   ; "unable to find any required function inside '%s'"
+
+## HID classification: IOHIDDeviceConformsTo(page, usage)
+101c731cd:     	movl	$0x1, %esi
+101c731d2:     	movl	$0x4, %edx
+101c731d7:     	callq	0x1025fc77c   ; -> _IOHIDDeviceConformsTo
+101c731e2:     	movl	$0x1, %esi
+101c731e7:     	movl	$0x5, %edx
+101c731ec:     	callq	0x1025fc77c   ; -> _IOHIDDeviceConformsTo
+101c731fa:     	movl	$0x400, %esi
+101c7320d:     	leaq	0xa6cf1e(%rip), %rax   ; "joystick & gamepad"
+101c73214:     	leaq	0x990b32(%rip), %rcx   ; "joystick"
+101c7321f:     	leaq	0x990b1f(%rip), %rax   ; "gamepad"
+101c73226:     	leaq	0xa67dae(%rip), %rsi   ; "device"
+101c73238:     	leaq	0xa6cf06(%rip), %rdi   ; "[hid] Detected HID %s %04lx:%04lx '%s'."
+
+## HID devices the game logged on 2026-12-21 (unique)
+# The wheel is absent, but that proves nothing: Steam first saw it at 18:05, after this session ended, so it was probably not plugged in.
+   4 [hid] Detected HID device 046d:c08b 'G502 HERO Gaming Mouse'.
+   1 [hid] Detected HID device 05ac:0000 'Keyboard Backlight'.
+   1 [hid] Detected HID device 05ac:8104 'accel'.
+   1 [hid] Detected HID device 05ac:8104 'als-temp'.
+   1 [hid] Detected HID device 05ac:8104 'gyro'.
+   1 [hid] Detected HID device 05ac:8104 'las'.
+   4 [hid] Detected HID device 258a:00c8 'RK Bluetooth Keyboard'.
+   6 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'Apple Internal Keyboard / Trackpad'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'BTM'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'Headset'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'als'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'cma'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'devmotion6'.
+   1 [hid] Detected HID device ffffffffffffffff:ffffffffffffffff 'wakehint'.

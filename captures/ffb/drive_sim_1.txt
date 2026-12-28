@@ -1,0 +1,7 @@
+[tmxffb] loaded, telemetry 1.1
+[tmxffb] driving
+[tmxffb] wheel connected
+[tmxffb] speed=0.0 km/h steering=+0.00 lateral=-0.00 spring=0.00 damper=0.00 force=+0.00 peak=0.00
+[tmxffb] speed=72.0 km/h steering=+0.15 lateral=-6.00 spring=0.29 damper=0.14 force=+0.30 peak=0.30
+[tmxffb] speed=72.0 km/h steering=+0.00 lateral=-0.00 spring=0.29 damper=0.14 force=+0.00 peak=0.30
+[tmxffb] stopped, forces are zero

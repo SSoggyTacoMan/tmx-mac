@@ -1,0 +1,40 @@
+# B67F input reports and what they must decode to.
+# "reported" = bytes from a real TMX: github.com/emtek995/TMX-driver (MIT), wheel.log.
+# "synthetic" = made up here from the report descriptor.
+# "observed" = from the author's wheel: captures/reports/controls_1.txt. In order: left turn,
+# right turn, then each control pressed alone.
+#
+# origin | report | steering brake gas clutch buttons hat      (or an error name)
+reported  | 07 90 82 ff 03 ff 03 ff 03 00 00 00 00 00 0f | 33424 1023 1023 1023 0x0000 -1
+reported  | 02 54 d5 00 00 00 00 00 00 00 00 00 00 00 00 | OTHER_ID
+reported  | 14 20 90 03 4e 4b 28 27 00 00 00 00 00 00 e8 | OTHER_ID
+synthetic | 07 00 00 ff 03 ff 03 ff 03 00 00 00 00 00 0f | 0 1023 1023 1023 0x0000 -1
+synthetic | 07 ff ff ff 03 ff 03 ff 03 00 00 00 00 00 0f | 65535 1023 1023 1023 0x0000 -1
+synthetic | 07 00 80 00 00 ff 03 ff 03 00 00 00 00 00 0f | 32768 0 1023 1023 0x0000 -1
+synthetic | 07 00 80 ff 03 00 02 ff 03 00 00 00 00 00 0f | 32768 1023 512 1023 0x0000 -1
+synthetic | 07 00 80 ff 03 ff 03 01 00 00 00 00 00 00 0f | 32768 1023 1023 1 0x0000 -1
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 01 00 00 0f | 32768 1023 1023 1023 0x0001 -1
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 01 00 0f | 32768 1023 1023 1023 0x0100 -1
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 10 00 0f | 32768 1023 1023 1023 0x1000 -1
+# padding bits next to the buttons and the hat, and the constant word, must be ignored
+synthetic | 07 00 80 ff 03 ff 03 ff 03 aa 55 00 e0 ff f0 | 32768 1023 1023 1023 0x0000 0
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 00 00 07 | 32768 1023 1023 1023 0x0000 7
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 00 00 08 | 32768 1023 1023 1023 0x0000 -1
+synthetic | 07 00 80 00 04 ff 03 ff 03 00 00 00 00 00 0f | OUT_OF_RANGE
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 00 00    | WRONG_LENGTH
+synthetic | 07 00 80 ff 03 ff 03 ff 03 00 00 00 00 00 0f 00 | WRONG_LENGTH
+observed  | 07 b3 65 ff 03 ff 03 ff 03 00 00 00 00 00 0f | 26035 1023 1023 1023 0x0000 -1
+observed  | 07 fa 99 ff 03 ff 03 ff 03 00 00 00 00 00 0f | 39418 1023 1023 1023 0x0000 -1
+observed  | 07 2b 7f ff 03 ff 03 ff 03 00 00 00 00 00 0f | 32555 1023 1023 1023 0x0000 -1
+observed  | 07 65 7f ff 03 00 00 ff 03 00 00 00 00 00 0f | 32613 1023 0 1023 0x0000 -1
+observed  | 07 65 7f 00 00 ff 03 ff 03 00 00 00 00 00 0f | 32613 0 1023 1023 0x0000 -1
+observed  | 07 65 7f ff 03 ff 03 ff 03 00 00 01 00 00 0f | 32613 1023 1023 1023 0x0001 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 02 00 00 0f | 32535 1023 1023 1023 0x0002 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 10 00 00 0f | 32535 1023 1023 1023 0x0010 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 01 00 0f | 32535 1023 1023 1023 0x0100 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 04 00 00 0f | 32535 1023 1023 1023 0x0004 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 02 00 0f | 32535 1023 1023 1023 0x0200 -1
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 00 00 00 | 32535 1023 1023 1023 0x0000 0
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 00 00 02 | 32535 1023 1023 1023 0x0000 2
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 00 00 04 | 32535 1023 1023 1023 0x0000 4
+observed  | 07 17 7f ff 03 ff 03 ff 03 00 00 00 00 00 06 | 32535 1023 1023 1023 0x0000 6

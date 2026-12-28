@@ -1,0 +1,14 @@
+/build/
+.DS_Store
+.remember/
+.wakatime-project
+
+# Private working notes
+/PLAN.md
+/OPUS_PROMPT.md
+
+# Whole-system dumps: they contain serial numbers of the Mac and of everything plugged into it
+/captures/ioreg_*.txt
+/captures/hidutil_list.txt
+/captures/steam_tmx_log_*.txt
+/captures/usb_profile.txt

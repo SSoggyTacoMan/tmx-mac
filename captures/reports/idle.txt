@@ -1,0 +1,1 @@
+# TMX 044F:B67F input reports, changes only: seconds, then bytes as hex

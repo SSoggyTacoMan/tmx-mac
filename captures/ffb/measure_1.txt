@@ -1,0 +1,56 @@
+THE WHEEL WILL TURN BY ITSELF, up to about a third of a turn. Hands off.
+Clean up, then start three effects at zero strength:
+   03 46 00 00
+   41 00 00 01
+   41 01 00 01
+   41 02 00 01
+   40 03 00 00
+   42 05
+   42 05
+   42 00
+   40 04 00 00
+   42 04
+   43 80
+   05 0e 00 00 00 00 00 00 00 00 00
+   05 1c 00 00 00 00 00 00 00 46 54
+   01 00 40 40 e8 03 00 00 00 0e 00 1c 00 00 00
+   05 2a 00 00 00 00 00 00 00 00 00
+   05 38 00 00 00 00 00 00 00 64 64
+   01 01 41 40 e8 03 00 00 00 2a 00 38 00 00 00
+   02 54 00 00 00 00 00 00 00
+   03 46 00 00
+   01 02 00 40 e8 03 00 00 00 46 00 54 00 00 00
+   41 00 41 01
+   41 01 41 01
+   41 02 41 01
+Then only these, with changing strength (shown: the strongest this program can send):
+   05 0e 00 3c 3c 00 00 00 00 32 32
+   05 2a 00 3c 3c 00 00 00 00 3c 3c
+   03 46 00 13
+   41 00 41 01
+   41 01 41 01
+   41 02 41 01
+At the end, always:
+   03 46 00 00
+   41 00 00 01
+   41 01 00 01
+   41 02 00 01
+   40 03 00 00
+   42 05
+   42 05
+   42 00
+
+Starting in 5 seconds. HANDS OFF. Press Ctrl-C to stop.
+  force  5.0%: moved +0
+  force  7.5%: moved +0
+  force 10.0%: moved +0
+  force 12.5%: moved +0
+  force 15.0%: moved +0
+  force 17.5%: moved -38
+  force 20.0%: moved -1935
+Spring: 2206 away from centre before, 523 after. It centres.
+Held against the spring: offset -1045, varying by 0 over 2 s.
+Dropping the force: moved back 271 with effects alive, 0 after 1.5 s of silence. Forces end by themselves.
+Damper: the same push moved -3946 without it and -987 with it.
+RESULT: moves at 20.0%, a positive level turns left, forces end by themselves
+Done.

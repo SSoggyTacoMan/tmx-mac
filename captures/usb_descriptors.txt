@@ -1,0 +1,22 @@
+== DEVICE
+idVendor: 0x044f
+idProduct: 0xb67e
+bcdDevice: 0x0101
+bcdUSB: 0x0200
+bDeviceClass: 0xff
+bDeviceSubClass: 0xff
+bDeviceProtocol: 0xff
+bMaxPacketSize0: 0x40
+iManufacturer: 0x01
+iProduct: 0x02
+iSerialNumber: 0x03
+bNumConfigurations: 0x01
+manufacturer string: Thrustmaster
+product string: Thrustmaster TMX GIP Racing Wheel
+(serial number string is deliberately not printed)
+== CONFIGURATION index 0
+raw: 09 02 20 00 01 01 00 e0 32 09 04 00 00 02 ff 47 d0 00 07 05 01 03 40 00 04 07 05 81 03 40 00 04
+CONFIGURATION value=1 interfaces=1 totalLength=32 attributes=0xe0 self-powered remote-wakeup maxPower=100 mA
+  INTERFACE number=0 alt=0 endpoints=2 class=0xff subclass=0x47 protocol=0xd0 iInterface=0
+    ENDPOINT address=0x01 (OUT) type=interrupt maxPacket=64 bInterval=4
+    ENDPOINT address=0x81 (IN) type=interrupt maxPacket=64 bInterval=4

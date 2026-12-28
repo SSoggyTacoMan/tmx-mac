@@ -1,0 +1,23 @@
+Requests:
+  step 1, to 044F:B67E, expecting B65D: 41 53 01 00 00 00 00 00
+  step 2, to 044F:B65D, expecting B67F: 41 53 07 00 00 00 00 00
+
+Before you use --confirm:
+  - HANDS OFF the wheel: the rim may spin by itself to calibrate.
+  - Put it on a stable surface, away from hair, cables and cups.
+  - Connect its power adapter.
+  - Quit Steam completely.
+  - macOS may ask to allow a new accessory, once per step. Click Allow.
+  - Afterwards the wheel may feel stiff. Unplugging it should undo the switch.
+
+Wheel: 044F:B67E at USB location 0x00140000
+Sending in 5 seconds. HANDS OFF THE WHEEL. Press Ctrl-C to cancel.
+Sending step 1...
+Result: 0xe000404f (iokit/usb) pipe has stalled, error needs to be cleared (normal: the wheel disconnects before it can answer)
+Waiting for the wheel to come back as B65D...
+The wheel is now in mode B65D.
+Sending step 2...
+Result: 0xe000404f (iokit/usb) pipe has stalled, error needs to be cleared (normal: the wheel disconnects before it can answer)
+Waiting for the wheel to come back as B67F...
+The wheel is now in mode B67F.
+Done. Keep your hands off until the wheel stops moving.
