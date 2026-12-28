@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: ${{ !github.event.repository.private }} # macOS runners cost money in private repositories
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
