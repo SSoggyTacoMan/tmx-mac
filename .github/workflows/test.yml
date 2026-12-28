@@ -1,13 +1,27 @@
 name: test
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  test:
-    if: ${{ !github.event.repository.private }} # macOS runners cost money in private repositories
-    runs-on: macos-15
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: make test
+      - run: shellcheck --severity=warning install.sh tests/*.sh
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, warnings are errors
+        run: make all CC="cc -Werror" CXX="c++ -Werror"
+      - name: Test, no wheel needed
+        run: make test

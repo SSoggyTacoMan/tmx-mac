@@ -1,5 +1,7 @@
 # tmx-mac
 
+[![test](https://github.com/SSoggyTacoMan/tmx-mac/actions/workflows/test.yml/badge.svg)](https://github.com/SSoggyTacoMan/tmx-mac/actions/workflows/test.yml)
+
 Use a **Thrustmaster TMX** racing wheel on a Mac, with force feedback in Euro Truck Simulator 2.
 
 Thrustmaster has no Mac driver for the TMX, and macOS doesn't see it as a controller when you plug it in. This project fixes both. It needs no kernel or system extension, no SIP changes, no admin password and no paid developer account.
