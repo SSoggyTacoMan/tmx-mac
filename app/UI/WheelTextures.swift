@@ -12,8 +12,8 @@ enum WheelTextures {
 
         let height = field(size) { i in
             let (x, y) = place(i), grip = WheelShape.grip(x, y)
-            let grain = noise(x / 2.7, y / 2.7) * 0.17 + noise(x / 1.4 + 40, y / 1.4) * 0.17
-            return grain * (1 - grip * 0.55) - dimple(x, y) * 1.5 * grip - seam(x, y) * 6
+            let grain = noise(x / 1.3 + 40, y / 1.3) * 0.20 + noise(x / 0.75, y / 0.75) * 0.14
+            return grain * (1 - grip * 0.55) - dimple(x, y) * 0.95 * grip - seam(x, y) * 6
         }
         let color = image(size) { i in
             let (x, y) = place(i), grip = WheelShape.grip(x, y)
@@ -22,7 +22,7 @@ enum WheelTextures {
         }
         let roughness = image(size) { i in
             let (x, y) = place(i)
-            return SIMD3(repeating: 0.40 + 0.20 * WheelShape.grip(x, y) + 0.05 * noise(x / 9, y / 9))
+            return SIMD3(repeating: 0.29 + 0.25 * WheelShape.grip(x, y))
         }
         return Leather(color: color, roughness: roughness, normal: normals(height, size, strength: 0.9 / unit))
     }
@@ -71,7 +71,7 @@ enum WheelTextures {
         guard row > 0 else { return 0 }
         let count = (2 * .pi * ring / 11.5).rounded(), turn = atan2(y, x) / (2 * .pi) * count + (Int(row) % 2 == 0 ? 0 : 0.5)
         let along = (turn - turn.rounded()) / count * 2 * .pi * ring, across = r - ring
-        return 1 - WheelShape.smoothstep(1.0, 3.3, (along * along + across * across).squareRoot())
+        return 1 - WheelShape.smoothstep(0.6, 2.7, (along * along + across * across).squareRoot())
     }
 
     /// The gaps between the pieces of leather.

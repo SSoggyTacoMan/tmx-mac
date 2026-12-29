@@ -7,7 +7,7 @@ import SwiftUI
 enum Pictures {
     /// The icon in the repository, app/icon.png. Needs a real graphics chip, so it is not part of a normal build.
     static func icon(to file: URL) throws {
-        let model = WheelModel(showsBase: false), renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        let model = WheelModel(showsBase: false, showsMarks: false), renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         model.show(degrees: 0, input: nil)
         renderer.scene = model.scene
         renderer.pointOfView = model.scene.rootNode.childNode(withName: "camera", recursively: false)

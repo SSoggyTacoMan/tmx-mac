@@ -166,6 +166,6 @@ Force feedback for Windows games is [crossover-wheel](https://github.com/renauda
 
 The wheel's commands were worked out from the work of others, mainly crossover-wheel, [TMX-driver](https://github.com/emtek995/TMX-driver), [hid-tmx](https://github.com/PhrolovaMoe/hid-tmx) and [t150_driver](https://github.com/scarburato/t150_driver). [All sources](docs/research.md#8-sources).
 
-Everything outside `third_party/` is under the [MIT licence](LICENSE). The SCS SDK headers are © SCS Software, under [their own licence](third_party/scs_sdk_1_17/sdk_license.txt). Game covers belong to their owners. The 3D wheel was modelled for this app, without Thrustmaster's logos.
+Everything outside `third_party/` is under the [MIT licence](LICENSE). The SCS SDK headers are © SCS Software, under [their own licence](third_party/scs_sdk_1_17/sdk_license.txt). Game covers belong to their owners. The 3D wheel was modelled for this app. The names and logos on it belong to Thrustmaster and Microsoft.
 
-Not affiliated with Thrustmaster, SCS Software or Valve.
+Not affiliated with Thrustmaster, Microsoft, SCS Software or Valve.

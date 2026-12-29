@@ -34,10 +34,10 @@ enum WheelShape {
 
         // Side spokes: tall where they leave the rim, slimmer where they meet the plate.
         let x = abs(p.x), out = min(max((x - 282) / 130, 0), 1)
-        let side = box(SIMD3(x - 372, p.y, p.z), half: SIMD3(92, 57 + 10 * out, 26 + 8 * out), radius: 22)
+        let side = box(SIMD3(x - 380, p.y + 2, p.z), half: SIMD3(92, 58 + 10 * out, 27 + 8 * out), radius: 20)
         // The lower spoke, wider towards the rim.
         let down = min(max((-p.y - 287) / 120, 0), 1)
-        let lower = box(SIMD3(p.x, p.y + 368, p.z), half: SIMD3(82 + 22 * down * down, 82, 22 + 8 * down), radius: 17)
+        let lower = box(SIMD3(p.x, p.y + 360, p.z), half: SIMD3(92 + 8 * down * down, 94, 24 + 6 * down), radius: 14)
         // Blending makes things fatter, so only on the inner side of the rim, where the fillets are.
         let inner = 1 - smoothstep(392, 462, r)
         return blend(blend(rim, side, 6 + 104 * inner), lower, 6 + 70 * inner)
