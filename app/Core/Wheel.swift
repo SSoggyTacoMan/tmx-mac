@@ -72,7 +72,8 @@ final class WheelReader {
         var untouched = tmx_input() // until it sends something
         (untouched.steering, untouched.gas, untouched.brake, untouched.clutch, untouched.hat) = (32768, 1023, 1023, 1023, -1)
         store(untouched)
-        store(report, tmx_hid_read_now(wheel, &report, report.count))
+        let length = tmx_hid_read_now(wheel, &report, report.count) // first: an argument list would copy the empty report
+        store(report, length)
         tmx_hid_listen(wheel, { context, bytes, length in
             let reader = Unmanaged<WheelReader>.fromOpaque(context!).takeUnretainedValue()
             reader.store(Array(UnsafeBufferPointer(start: bytes, count: length)), length)

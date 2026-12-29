@@ -19,9 +19,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: shellcheck --severity=warning install.sh tests/*.sh
       - name: actionlint
+        # A release build, checked against its published checksum.
         run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$(go env GOPATH)/bin/actionlint"
+          curl --proto '=https' -fsSL -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint
       - name: The game list is valid
         run: |
           jq -e 'length > 50 and all(.[]; .name and .kind and .style and (.rotation >= 270 and .rotation <= 900))' app/games.json
@@ -110,6 +113,45 @@ jobs:
             grep -E ' checks, |_check: ' test.log | sed -E 's/^([a-z_]+)[: ]+(.*)$/| \1 | \2 |/'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  sanitize:
+    name: Every test under sanitizers
+    needs: windows-build
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+          path: build
+      - run: tests/sanitize.sh
+
+  coverage:
+    name: Test coverage
+    needs: windows-build
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+          path: build
+      # The number is the lowest share of lines the tests may reach. Raise it as tests are added.
+      - name: Measure, and fail below the floor
+        run: |
+          set -o pipefail
+          tests/coverage.sh 80 | tee coverage.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Test coverage'
+            echo '```'
+            awk '/^TOTAL|\.(c|cpp|swift) / { printf "%-32s %s lines\n", $1, $10 } /^lines covered/' coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   app:
     name: Build the control panel
     needs: windows-build
@@ -139,7 +181,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, windows-test, wine-test, mac, app]
+    needs: [lint, windows-test, wine-test, mac, sanitize, coverage, app]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
