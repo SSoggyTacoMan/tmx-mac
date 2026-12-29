@@ -9,14 +9,13 @@
 #include "tmx_hid.h"
 #include "tmx_wheel.h"
 
+/* One per open, as with the real wheel: several readers must not take over each other's callback. */
 struct tmx_hid {
-    int unused;
+    tmx_hid_report listener;
+    void *listener_ctx;
+    int delivered; /* the report it saw last */
 };
 
-static struct tmx_hid wheel;
-static tmx_hid_report listener;
-static void *listener_ctx;
-static int delivered = -1;
 _Atomic int fake_present = 1, fake_opens, fake_closes, fake_packets, fake_bad, fake_spring, fake_level, fake_session,
     fake_rotation, fake_control; /* which of the reports below the wheel is in */
 
@@ -51,38 +50,44 @@ struct tmx_hid *tmx_hid_open(void)
     /* The command line tools cannot call fake_get, so they are told this way. */
     if (!fake_present || getenv("FAKE_NO_WHEEL"))
         return NULL;
+    struct tmx_hid *h = calloc(1, sizeof *h);
+
+    if (!h)
+        return NULL;
+    h->delivered = -1;
     fake_opens++;
-    return &wheel;
+    return h;
 }
 
 void tmx_hid_close(struct tmx_hid *h)
 {
-    (void)h;
+    free(h);
     fake_closes++;
 }
 
 size_t tmx_hid_read_now(struct tmx_hid *h, uint8_t *buf, size_t cap)
 {
-    (void)h, (void)cap;
-    delivered = fake_control;
-    memcpy(buf, reports[delivered], sizeof reports[0]);
+    (void)cap;
+    h->delivered = fake_control;
+    memcpy(buf, reports[h->delivered], sizeof reports[0]);
     return sizeof reports[0];
 }
 
 void tmx_hid_listen(struct tmx_hid *h, tmx_hid_report cb, void *ctx)
 {
-    (void)h;
-    listener = cb;
-    listener_ctx = ctx;
+    h->listener = cb;
+    h->listener_ctx = ctx;
 }
 
 /* Asked once per loop of the worker thread, so this is also where reports arrive. */
 bool tmx_hid_gone(const struct tmx_hid *h)
 {
-    (void)h;
-    if (listener && delivered != fake_control) {
-        delivered = fake_control;
-        listener(listener_ctx, reports[delivered], sizeof reports[0]);
+    struct tmx_hid *self = (struct tmx_hid *)h;
+    const int now = fake_control;
+
+    if (self->listener && self->delivered != now) {
+        self->delivered = now;
+        self->listener(self->listener_ctx, reports[now], sizeof reports[0]);
     }
     return !fake_present;
 }

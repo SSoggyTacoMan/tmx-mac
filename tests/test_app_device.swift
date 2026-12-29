@@ -15,12 +15,16 @@ func setFake(_ what: String, _ value: Int) { _ = fake_get(what, Int32(value)) }
 
 let testHome = FileManager.default.homeDirectoryForCurrentUser
 
+/// A live model that presses no keys, whatever game this Mac has in front.
+@MainActor func quietModel() -> Model { Model(sendKey: { _, _ in }) }
+
 /// The wheel reader, the files and the timers of the real, running model.
 @MainActor func testLiveModel() throws {
     let support = Model.support
     check(support.path.hasPrefix(testHome.path))
     setFake("control", 1) // full right, gas, right paddle, d-pad right
-    let model = Model()
+    let model = quietModel()
+    check(ProcessInfo.processInfo.environment["TMXFFB_SETTINGS"] == nil)
     equal(model.setup, .welcome)
     check(wait { model.wheel.input?.steering == 1 }, "the reader sees the wheel")
     equal(model.wheel.input?.gas, 1)
@@ -43,9 +47,9 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
     check(windows.contains("-r 540") && windows.contains("-s 2000"), windows)
 
     // And read again at the next start, from the panel's file, or without one from the plugin's.
-    equal(Model().state.feel, Feel(rotation: 540, strength: 40))
+    equal(quietModel().state.feel, Feel(rotation: 540, strength: 40))
     try FileManager.default.removeItem(at: panel)
-    equal(Model().state.feel.rotation, 540)
+    equal(quietModel().state.feel.rotation, 540)
 }
 
 @MainActor func testMotorOnTheFakeWheel() {
@@ -92,7 +96,7 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
 }
 
 @MainActor func testModelDrivesTheWheel() {
-    let model = Model()
+    let model = quietModel()
     model.endSetup()
     model.keyboardAllowed = false
     wait { model.wheel.input != nil }

@@ -14,4 +14,18 @@ mkdir "$work/build"
 cp "$root"/build/*.dll "$root"/build/*.exe "$work/build/" 2>/dev/null || true
 
 flags="-g -fsanitize=address,undefined -fno-sanitize-recover=all"
-SANITIZED=1 make -C "$work" test CC="cc $flags" CXX="c++ $flags" SWIFTFLAGS="-sanitize=address"
+# Reports go to files: several tests expect a program to fail and throw its output away,
+# so a report on stderr could pass unseen. One path for both, as they share a runtime.
+mkdir "$work/reports"
+ASAN_OPTIONS="log_path=$work/reports/report"
+UBSAN_OPTIONS="$ASAN_OPTIONS"
+export ASAN_OPTIONS UBSAN_OPTIONS
+status=0
+SANITIZED=1 make -C "$work" test CC="cc $flags" CXX="c++ $flags" SWIFTFLAGS="-sanitize=address" || status=$?
+
+for report in "$work"/reports/*; do
+	[ -f "$report" ] || continue
+	cat "$report" >&2
+	status=1
+done
+exit $status

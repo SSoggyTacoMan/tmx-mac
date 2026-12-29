@@ -192,7 +192,7 @@ test: all build/test_app $(CW_TESTS) build/cw/build/bin/socket_check $(TESTS) bu
 	@./build/test_plugin build/tmxffb_fake.dylib
 	@# A home folder of their own: the app's tests write settings.
 	@home=$$(mktemp -d) && mkdir -p "$$home/Library/Application Support" && \
-		{ HOME="$$home" CFFIXED_USER_HOME="$$home" ./build/test_app; status=$$?; rm -rf "$$home"; exit $$status; }
+		{ env -u TMXFFB_SETTINGS HOME="$$home" CFFIXED_USER_HOME="$$home" ./build/test_app; status=$$?; rm -rf "$$home"; exit $$status; }
 	@set -e; cd build/cw; for t in build/bin/*_check; do ./$$t; done
 	@sh $(CW)/tests/install_check.sh
 	@./tests/test_tools.sh

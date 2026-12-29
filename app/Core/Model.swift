@@ -89,7 +89,8 @@ final class Model: ObservableObject {
         .appendingPathComponent("Library/Application Support/tmxffb")
 
     private let reader = WheelReader(), motor = Motor()
-    private lazy var keyboard = KeyboardDriver(input: { [reader] in reader.input })
+    private lazy var keyboard = KeyboardDriver(input: { [reader] in reader.input }, send: sendKey)
+    private let sendKey: (Int, Bool) -> Void
     private let live: Bool
     private var known: [KnownGame] = []
     private var timers: [Timer] = []
@@ -99,8 +100,9 @@ final class Model: ObservableObject {
     private var checkedBefore = false
     private var halfWay = 0
 
-    init(live: Bool = true) {
+    init(live: Bool = true, sendKey: @escaping (Int, Bool) -> Void = KeyboardDriver.post) {
         self.live = live
+        self.sendKey = sendKey
         known = KnownGame.load(from: Self.resources.appendingPathComponent("games.json"))
         guard live else { return }
         load()
