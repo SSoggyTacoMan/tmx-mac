@@ -56,6 +56,7 @@ final class Model: ObservableObject {
     @Published var library: [GameEntry] = []
     @Published var active: GameEntry? { didSet { if active != oldValue { changed() } } }
     private(set) var activeIsRunning = false
+    @Published var forcesPaused = false { didSet { if forcesPaused != oldValue { changed() } } }
 
     // What the window shows. Here and not in @State, which newer SDKs can only build with full Xcode.
     @Published var page = Page.wheel
@@ -104,6 +105,7 @@ final class Model: ObservableObject {
         known = KnownGame.load(from: Self.resources.appendingPathComponent("games.json"))
         guard live else { return }
         load()
+        changed() // if the app ended while the forces were paused, the files still say so
         rescan()
         reader.start()
         every(1 / 60) { $0.showInput() }
@@ -170,6 +172,7 @@ final class Model: ObservableObject {
         } else if activeIsRunning {
             activeIsRunning = false
             active = nil
+            forcesPaused = false // or the next game would seem broken
         }
         applyToWheel()
     }
@@ -254,12 +257,24 @@ final class Model: ObservableObject {
 
     // MARK: Settings
 
-    /// What counts at this moment.
-    var feel: Feel {
+    /// What is set for the game that is played, or for all.
+    var chosenFeel: Feel {
         var feel = state.feel(for: active)
         feel.rotation = min(feel.rotation, kind.furthest)
         return feel
     }
+
+    /// What counts at this moment.
+    var feel: Feel {
+        var feel = chosenFeel
+        if forcesPaused { feel.strength = 0 }
+        return feel
+    }
+
+    /// ETS2, ATS and Windows games bring their own forces, and set the rotation themselves. The others only get centring.
+    var gameSendsForces: Bool { active?.route == .plugin || (active?.route == .windows && !keysAreOn) }
+
+    func useKeys(_ on: Bool, for game: GameEntry) { state.modes[game.id] = on == (game.route == .keys) ? nil : on }
     var kind: WheelKind { state.calibration.kind ?? .tmx }
     var keysAreOn: Bool { active.map(state.usesKeys) ?? false }
 
@@ -321,10 +336,8 @@ final class Model: ObservableObject {
         reader.use(state.calibration, rotation: feel.rotation)
         keyboard.update(ready && keysAreOn && keyboardAllowed && calibrator == nil ? state.keyboard : nil, rotation: feel.rotation, paused: !gameIsInFront)
 
-        // ETS2, ATS and Windows games bring their own forces, and set the rotation themselves.
-        let route = active?.route
-        let ownForces = route == .plugin || (route == .windows && !keysAreOn)
-        let hold = ready && active != nil && !ownForces && state.centring > 0 && runningTest == nil && calibrator == nil
+        let ownForces = gameSendsForces
+        let hold = ready && active != nil && !ownForces && state.centring > 0 && !forcesPaused && runningTest == nil && calibrator == nil
         motor.hold(hold ? Motor.centring(state.centring) : nil, rotation: feel.rotation)
         if ready, !hold, !ownForces, !service, appliedRotation != feel.rotation, runningTest == nil, busy == nil {
             motor.prepare(rotation: feel.rotation) { _ in }
@@ -403,6 +416,7 @@ final class Model: ObservableObject {
     /// Lets go of every key and force. They would also end by themselves.
     func shutDown() {
         stopTest()
+        forcesPaused = false // is not kept, so the files must not say so either
         motor.hold(nil, rotation: feel.rotation)
         keyboard.update(nil, rotation: feel.rotation, paused: true)
         saveNow()

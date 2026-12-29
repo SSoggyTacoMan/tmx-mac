@@ -275,6 +275,33 @@ func testT150() throws {
     equal(model.feel.rotation, 1080)
 }
 
+@MainActor func testPause() {
+    let model = Model(live: false)
+    model.state.feel.strength = 70
+    model.forcesPaused = true
+    equal(model.feel.strength, 0)
+    equal(model.chosenFeel.strength, 70) // what the slider shows
+    model.adjust { $0.strength = 40 }
+    equal(model.feel.strength, 0)
+    model.forcesPaused = false
+    equal(model.feel.strength, 40)
+}
+
+@MainActor func testWhoSendsForces() {
+    let model = Model(live: false)
+    check(!model.gameSendsForces)
+    for (route, sends) in [(Route.plugin, true), (.windows, true), (.mac, false), (.keys, false)] {
+        model.active = GameEntry(id: "x", name: "X", route: route)
+        equal(model.gameSendsForces, sends)
+    }
+    let game = GameEntry(id: "w", name: "W", route: .windows)
+    model.active = game
+    model.useKeys(true, for: game)
+    check(model.keysAreOn && !model.gameSendsForces)
+    model.useKeys(false, for: game)
+    check(model.state.modes.isEmpty) // back to the usual, nothing to remember
+}
+
 func testCalibrationDetours() {
     let old: Calibration = { var o = Calibration(); o.centre = 2; o.gas.pressed = 40; o.buttons = ["view": 7, "menu": 10]; return o }()
     var wheel = FakeWheel(), c = Calibrator(old: old, rotation: 540)
@@ -432,6 +459,8 @@ func testWheelShape() {
         testCalibrationDetours()
         try testT150()
         testRotationLimit()
+        testPause()
+        testWhoSendsForces()
         testKeyboardDriver()
         testWheelShape()
         testSetup()

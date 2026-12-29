@@ -156,7 +156,16 @@ enum Pictures {
         try await take(MainView(model: model), "games-dark", size, dark: true)
         try await take(GeneralSettings(model: model).formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)), "settings", CGSize(width: 520, height: 280), bar: false)
         let panel = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        try await take(MenuBarPanel(model: model).background(Color(nsColor: .windowBackgroundColor), in: panel), "menu-bar", CGSize(width: 304, height: 420), bar: false)
+        func menu(_ name: String, dark: Bool = false) async throws {
+            let view = MenuBarPanel(model: model).fixedSize().background(Color(nsColor: .windowBackgroundColor), in: panel)
+            try await take(view, name, NSHostingController(rootView: view).view.fittingSize, dark: dark, bar: false)
+        }
+        try await menu("menu-bar")
+        try await menu("menu-bar-dark", dark: true)
+        let played = model.active
+        (model.active, model.mode, model.wheel.input, model.forcesPaused, model.steamRuns) = (model.library.first { $0.route == .keys }, .powerOn, nil, true, true)
+        try await menu("menu-bar-asleep")
+        (model.active, model.mode, model.wheel.input, model.forcesPaused, model.steamRuns) = (played, .joystick, WheelInput(), false, false)
 
         // The assistant and the calibration, as they look inside their sheets.
         func sheet(_ name: String, dark: Bool = false) async throws { try await take(MainView(model: model), name, size, dark: dark, sheet: true) }

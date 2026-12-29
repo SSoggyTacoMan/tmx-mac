@@ -38,7 +38,7 @@ No kernel extension, no SIP changes, no admin password.
 - **A setup assistant** for the first start, one step at a time.
 - **Calibration** of the centre, the pedals and the buttons. It works in this app, in keyboard mode, and in ETS2 and ATS. Other games have their own.
 - **A live 3D view** of the wheel and its pedals, and tests for the motor. Light and reflections follow your pointer.
-- **A menu bar item** to change strength and rotation without leaving the game.
+- **A menu bar panel** with a live wheel. Pause the forces, change strength and rotation, or start a game without leaving what you're doing.
 
 <div align="center">
 <picture>
@@ -51,7 +51,10 @@ No kernel extension, no SIP changes, no admin password.
 <img src="docs/pictures/setup.jpg" width="435" alt="The first page of the setup assistant">
 <img src="docs/pictures/calibration.jpg" width="435" alt="Calibration, asking for the accelerator, which is lit in blue on the 3D pedals">
 <br><br>
-<img src="docs/pictures/menu-bar.png" width="290" alt="The menu bar panel, with strength and rotation">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/menu-bar-dark.png">
+  <img src="docs/pictures/menu-bar.png" width="320" alt="The menu bar panel: the wheel, the game, switches for forces and keyboard mode, strength and rotation">
+</picture>
 </div>
 
 ## Games
