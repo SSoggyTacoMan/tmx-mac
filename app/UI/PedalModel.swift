@@ -178,8 +178,14 @@ final class PedalModel: ModelKit {
             let (a, b, c, d) = (points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, points.count - 1)])
             for step in 0..<12 {
                 let t = Double(step) / 12
-                let one = b * 2 + (c - a) * t, two = (a * 2 - b * 5 + c * 4 - d) * t * t, three = (b * 3 - a - c * 3 + d) * t * t * t
-                line.append((one + two + three) * 0.5)
+                // In small steps, or older compilers give up on it.
+                let bend: SIMD3<Double> = a * 2.0 - b * 5.0, rest: SIMD3<Double> = c * 4.0 - d
+                let twist: SIMD3<Double> = (b - c) * 3.0, ends: SIMD3<Double> = d - a
+                var p: SIMD3<Double> = b * 2.0
+                p += (c - a) * t
+                p += (bend + rest) * (t * t)
+                p += (twist + ends) * (t * t * t)
+                line.append(p * 0.5)
             }
         }
         let rings = line.indices.map { i -> [SIMD3<Double>] in
@@ -359,7 +365,11 @@ final class PedalModel: ModelKit {
         // All one way round: outwards, which for these shapes is up or to the front on average.
         let flips = normals.reduce(0) { $0 + $1.y + $1.z * 0.3 } < 0
         if flips { for t in stride(from: 0, to: triangles.count, by: 3) { triangles.swapAt(t, t + 1) } }
-        let places = map.map { map in points.indices.map { map($0 / width, $0 % width) } } ?? points.map { CGPoint(x: $0.x / 300 + $0.y / 420, y: $0.z / 300 + $0.y / 260) }
+        let places = points.indices.map { i -> CGPoint in
+            if let map { return map(i / width, i % width) }
+            let p = points[i]
+            return CGPoint(x: p.x / 300 + p.y / 420, y: p.z / 300 + p.y / 260)
+        }
         let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: points.map { SCNVector3($0) }),
                                              SCNGeometrySource(normals: normals.map { n in SCNVector3(simd_length(n) > 0 ? simd_normalize(flips ? -n : n) : SIMD3(0, 1, 0)) }),
                                              SCNGeometrySource(textureCoordinates: places)],
@@ -371,7 +381,11 @@ final class PedalModel: ModelKit {
 }
 
 private extension NSBezierPath {
-    private static func turn(_ p: [NSPoint]) -> Double { p.indices.reduce(0) { $0 + p[$1].x * p[($1 + 1) % p.count].y - p[($1 + 1) % p.count].x * p[$1].y } }
+    private static func turn(_ p: [NSPoint]) -> Double {
+        var area = 0.0
+        for (a, b) in zip(p, p.dropFirst() + p.prefix(1)) { area += a.x * b.y - b.x * a.y }
+        return area
+    }
 
     func appendPolygon(_ points: [CGPoint], clockwise: Bool = false) {
         let p = (Self.turn(points) < 0) == clockwise ? points : points.reversed()
