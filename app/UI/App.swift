@@ -18,6 +18,7 @@ struct ControlPanel: App {
         Window("TMX Control Panel", id: "main") { MainView(model: model) }
             .defaultSize(width: 1060, height: 700)
             .commands {
+                CommandGroup(after: .appSettings) { SetupCommands(model: model) }
                 CommandGroup(replacing: .help) { Link("TMX Control Panel Help", destination: Model.project) }
                 CommandGroup(before: .sidebar) {
                     ForEach(Array(Page.allCases.enumerated()), id: \.element) { index, page in
@@ -42,6 +43,24 @@ struct ControlPanel: App {
         Binding(get: { model.state.menuBar }, set: { new in
             DispatchQueue.main.async { if model.state.menuBar != new { model.state.menuBar = new } }
         })
+    }
+}
+
+private struct SetupCommands: View {
+    @ObservedObject var model: Model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Setup Assistant…") {
+            openWindow(id: "main")
+            model.setup = .welcome
+        }
+        .disabled(model.setup != nil || model.showsCalibration)
+        Button("Calibrate Wheel…") {
+            openWindow(id: "main")
+            model.showsCalibration = true
+        }
+        .disabled(model.mode != .joystick || model.setup != nil || model.showsCalibration || model.busy != nil)
     }
 }
 

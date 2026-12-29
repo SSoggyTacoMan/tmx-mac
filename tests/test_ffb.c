@@ -231,7 +231,7 @@ static void test_settings(void)
     CHECK_NEAR(s.config.spring_fast, 0.1, 1e-6);
     static const char *const bad[] = {"strength = 2", "strength = -1", "strength = nan", "strength", "= 1", "speed = 1",
                                       "strength = 0.5 0.6", "strength = abc", "spring_fast = inf",
-                                      "button14 = horn", "steering_softness = 1.1", "brake_softness = 2", "button1 = Horn", "button1 = a_name_too_long_for_it", "button1 ="};
+                                      "button14 = horn", "wheel_centre = 21", "wheel_centre = -21", "gas_pressed = -1", "steering_softness = 1.1", "brake_softness = 2", "button1 = Horn", "button1 = a_name_too_long_for_it", "button1 ="};
 
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
         s = d;
@@ -246,6 +246,33 @@ static void test_settings(void)
         for (float x = -1; x < 1; x += 0.01f) /* turning further never steers less */
             CHECK(ffb_soften(x + 0.01f, soft) >= ffb_soften(x, soft));
     }
+    CHECK(ffb_settings_parse(&s, "wheel_centre = -3.5\ngas_pressed = 90") == 0 && s.wheel_centre == -3.5f && s.gas_pressed == 90);
+    s = d;
+    ffb_settings_parse(&s, "button13 = horn\ndpad_up = none");
+
+    CHECK_NEAR(ffb_wheel_position(0, 0, 900), -1, 1e-6);
+    CHECK_NEAR(ffb_wheel_position(65535, 0, 900), 1, 1e-6);
+    for (float centre = -20; centre <= 20; centre += 2.5f) { /* straight is 0, and both ends stay where they are */
+        for (float rotation = 270; rotation <= 900; rotation += 90) {
+            const unsigned straight = (unsigned)lroundf((centre / (rotation / 2) + 1) * 32767.5f);
+            float last = -2;
+
+            CHECK_NEAR(ffb_wheel_position(straight, centre, rotation), 0, 1e-3);
+            CHECK_NEAR(ffb_wheel_position(0, centre, rotation), -1, 1e-5);
+            CHECK_NEAR(ffb_wheel_position(65535, centre, rotation), 1, 1e-5);
+            for (unsigned raw = 0; raw < 65536; raw += 1024) {
+                CHECK(ffb_wheel_position(raw, centre, rotation) > last);
+                last = ffb_wheel_position(raw, centre, rotation);
+            }
+        }
+    }
+    CHECK_NEAR(ffb_pedal_position(1023, 1023, 0), 0, 1e-6);
+    CHECK_NEAR(ffb_pedal_position(0, 1023, 0), 1, 1e-6);
+    CHECK_NEAR(ffb_pedal_position(512, 1023, 0), 0.5, 0.01);
+    CHECK_NEAR(ffb_pedal_position(980, 990, 120), 0, 1e-6); /* a worn pedal: trembles at rest, never gets to the end */
+    CHECK_NEAR(ffb_pedal_position(130, 990, 120), 1, 1e-6);
+    CHECK_NEAR(ffb_pedal_position(512, 500, 510), 0.5, 0.01); /* nonsense is ignored */
+    CHECK_NEAR(ffb_pedal_position(512, NAN, 0), 0.5, 0.01);
     CHECK(!strcmp(s.action[12], "horn") && !*s.action[13] && !strcmp(s.action[0], "geardown"));
     s = d;
     CHECK(ffb_settings_parse(&s, "x\nstrength = 0.25\ny") == 1 && s.strength == 0.25f);

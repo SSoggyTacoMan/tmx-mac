@@ -70,6 +70,16 @@ final class Model: ObservableObject {
     @Published var message: String?
     @Published var runningTest: Motor.Test?
     @Published var newVersion: String?
+
+    // The setup assistant and the calibration, while they are open
+    @Published var setup: SetupStep?
+    @Published var calibrator: Calibrator?
+    @Published var calibrationProblem: String?
+    @Published var showsCalibration = false
+    @Published var settling = false // just woken up, and still finding its centre
+    @Published var wakesByItself = true // what the assistant will turn on
+    @Published var triedMotor = false
+    @Published var feltMotor: Bool?
     var warnedAboutMoving = false
 
     static let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
@@ -86,6 +96,7 @@ final class Model: ObservableObject {
     private var save: DispatchWorkItem?
     private var loading = false
     private var appliedRotation = 0
+    private var checkedBefore = false
 
     init(live: Bool = true) {
         self.live = live
@@ -98,6 +109,7 @@ final class Model: ObservableObject {
         every(2) { $0.checkSystem() }
         checkSystem()
         refresh()
+        if !state.guideDone { setup = .welcome }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkSystem() }
         }
@@ -112,19 +124,29 @@ final class Model: ObservableObject {
     }
 
     private func showInput() {
-        let newest = reader.input
+        // While calibrating, show the wheel the way it will be afterwards.
+        let newest = calibrator.map { steps in reader.raw.map { WheelInput($0, steps.result, rotation: feel.rotation) } } ?? reader.input
         if newest != wheel.input { wheel.input = newest }
+        guard var steps = calibrator else { return }
+        guard let raw = reader.raw else { return stopCalibration(because: "The wheel was disconnected. Connect it, then start again.") }
+        steps.feed(raw, at: ProcessInfo.processInfo.systemUptime)
+        if steps != calibrator { calibrator = steps }
     }
 
     private func checkSystem() {
         let running = NSWorkspace.shared.runningApplications
         let newMode = WheelMode.current()
         if newMode != mode {
+            settling = newMode == .joystick && checkedBefore
             mode = newMode
             appliedRotation = 0
             // Not at once: a wheel that has just been switched is still finding its centre.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.applyToWheel() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                self?.settling = false
+                self?.applyToWheel()
+            }
         }
+        checkedBefore = true
         let steam = running.contains { $0.bundleIdentifier == "com.valvesoftware.steam" }
         if steam != steamRuns { steamRuns = steam }
         let allowed = KeyboardDriver.isAllowed
@@ -259,6 +281,10 @@ final class Model: ObservableObject {
         var effective = settings
         effective.rotation = Float(feel.rotation)
         effective.strength = Float(feel.strength / 100)
+        let c = state.calibration
+        effective.wheel_centre = Float(c.centre)
+        (effective.gas_released, effective.gas_pressed) = (Float(c.gas.released), Float(c.gas.pressed))
+        (effective.brake_released, effective.brake_pressed) = (Float(c.brake.released), Float(c.brake.pressed))
         guard ffb_settings_path(&path, path.count), ffb_settings_format(&effective, &text, text.count) else { return }
         do {
             try FileManager.default.createDirectory(at: Self.support, withIntermediateDirectories: true)
@@ -277,12 +303,13 @@ final class Model: ObservableObject {
     private func applyToWheel() {
         guard live else { return }
         let ready = mode == .joystick
-        keyboard.update(ready && keysAreOn && keyboardAllowed ? state.keyboard : nil, rotation: feel.rotation, paused: !gameIsInFront)
+        reader.use(state.calibration, rotation: feel.rotation)
+        keyboard.update(ready && keysAreOn && keyboardAllowed && calibrator == nil ? state.keyboard : nil, rotation: feel.rotation, paused: !gameIsInFront)
 
         // ETS2, ATS and Windows games bring their own forces, and set the rotation themselves.
         let route = active?.route
         let ownForces = route == .plugin || (route == .windows && !keysAreOn)
-        let hold = ready && active != nil && !ownForces && state.centring > 0 && runningTest == nil
+        let hold = ready && active != nil && !ownForces && state.centring > 0 && runningTest == nil && calibrator == nil
         motor.hold(hold ? Motor.centring(state.centring) : nil, rotation: feel.rotation)
         if ready, !hold, !ownForces, !service, appliedRotation != feel.rotation, runningTest == nil, busy == nil {
             motor.prepare(rotation: feel.rotation) { _ in }
@@ -339,6 +366,17 @@ final class Model: ObservableObject {
 
     func stopTest() { motor.stopTest() }
 
+    /// The page around it has told what will happen. The question follows only if the motor really ran.
+    func testMotorInSetup() {
+        guard live, runningTest == nil, busy == nil else { return }
+        (runningTest, triedMotor, feltMotor) = (.centre, false, nil)
+        motor.run(.centre, rotation: feel.rotation) { [weak self] problem in
+            self?.runningTest = nil
+            self?.triedMotor = true
+            if problem != nil { self?.feltMotor = false }
+        }
+    }
+
     func loosen() {
         busy = "Loosening the wheel"
         motor.prepare(rotation: feel.rotation) { [weak self] problem in
@@ -354,6 +392,65 @@ final class Model: ObservableObject {
         keyboard.update(nil, rotation: feel.rotation, paused: true)
         saveNow()
         Thread.sleep(forTimeInterval: 0.05)
+    }
+
+    // MARK: Calibration and setup
+
+    /// The wheel has to be loose, and has to turn as far as we think, or its degrees would mean something else.
+    func startCalibration() {
+        calibrationProblem = nil
+        guard live, busy == nil, runningTest == nil else { return }
+        busy = "Preparing the Wheel"
+        motor.hold(nil, rotation: feel.rotation)
+        motor.prepare(rotation: feel.rotation) { [weak self] problem in
+            guard let self else { return }
+            self.busy = nil
+            self.calibrationProblem = problem
+            if problem == nil { self.calibrator = Calibrator(old: self.state.calibration, rotation: self.feel.rotation) }
+        }
+    }
+
+    func setCentre() { if let raw = reader.raw { calibrator?.setCentre(raw) } }
+
+    func stopCalibration(because problem: String? = nil) {
+        calibrator = nil
+        calibrationProblem = problem
+    }
+
+    func saveCalibration() {
+        guard var result = calibrator?.result else { return }
+        result.date = Date()
+        calibrator = nil
+        state.calibration = result
+    }
+
+    func continueSetup() {
+        guard let step = setup else { return }
+        if step == .welcome, wakesByItself, !autoSwitch { install("agent", title: "Turning On") }
+        if step == .calibrate { calibrator?.step == .finished ? saveCalibration() : stopCalibration() }
+        (triedMotor, feltMotor) = (false, nil)
+        switch step {
+        case .finished: endSetup()
+        case .connect where mode != .joystick: setup = .game // nothing to calibrate or to test yet
+        default: setup = step.next
+        }
+    }
+
+    func goBackInSetup() {
+        stopCalibration()
+        (triedMotor, feltMotor) = (false, nil)
+        setup = setup == .game && mode != .joystick ? .connect : setup?.previous ?? setup
+    }
+
+    func endSetup() {
+        stopCalibration()
+        stopTest()
+        setup = nil
+        state.guideDone = true
+    }
+
+    func quitSteam() {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").forEach { $0.terminate() }
     }
 
     // MARK: Installing
@@ -395,8 +492,10 @@ final class Model: ObservableObject {
     func copyReport() {
         Self.launch(Self.resources.appendingPathComponent("install.sh").path, ["status"]) { [weak self] _, output in
             let system = ProcessInfo.processInfo.operatingSystemVersionString
+            let learned = self?.state.calibration.buttons.sorted { $0.value < $1.value }.map { "\($0.key) \($0.value + 1)" } ?? []
+            let buttons = "buttons: " + (learned.isEmpty ? "not learned" : learned.joined(separator: ", "))
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("TMX Control Panel \(Self.version), macOS \(system)\n\(output)", forType: .string)
+            NSPasteboard.general.setString("TMX Control Panel \(Self.version), macOS \(system)\n\(output)\n\(buttons)", forType: .string)
             self?.message = "Copied. Paste it into your report. It has no names or serial numbers in it."
         }
     }

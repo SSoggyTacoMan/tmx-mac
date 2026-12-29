@@ -35,6 +35,8 @@ No kernel extension, no SIP changes, no admin password.
 - **Settings per game.** Rotation and strength change by themselves when a Steam game starts.
 - **Keyboard mode.** The wheel presses keys, so you can use it in games that don't know wheels, even Roblox or GeForce NOW.
 - **Centring for games without force feedback,** so the wheel doesn't feel dead.
+- **A setup assistant** for the first start, one step at a time.
+- **Calibration** of the centre, the pedals and the buttons. It works in this app, in keyboard mode, and in ETS2 and ATS. Other games have their own.
 - **A live 3D view** of the wheel, with its pedals and buttons, and tests for the motor.
 - **A menu bar item** to change strength and rotation without leaving the game.
 
@@ -46,6 +48,8 @@ No kernel extension, no SIP changes, no admin password.
 <img src="docs/pictures/game-ets2.jpg" width="435" alt="The page of Euro Truck Simulator 2">
 <img src="docs/pictures/game-windows.jpg" width="435" alt="The page of a Windows game, in dark mode">
 <img src="docs/pictures/forces.jpg" width="435" alt="Force feedback settings">
+<img src="docs/pictures/setup.jpg" width="435" alt="The first page of the setup assistant">
+<img src="docs/pictures/calibration.jpg" width="435" alt="Calibration, asking for a button that is lit in blue on the 3D wheel">
 <br><br>
 <img src="docs/pictures/menu-bar.png" width="290" alt="The menu bar panel, with strength and rotation">
 </div>
@@ -67,7 +71,7 @@ Some online games don't run in CrossOver or Heroic because of their anti-cheat.
 
 1. **Download** `TMX-Control-Panel.dmg` from the [releases page](https://github.com/SSoggyTacoMan/tmx-mac/releases). Open it and drag the app to Applications.
 2. **Open the app.** macOS blocks it the first time, because it isn't signed with a paid developer account. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
-3. **Follow the three steps** under Get Started. When you plug in the wheel, keep your hands off for 15 seconds. It may spin by itself.
+3. **Follow the setup assistant.** When you plug in the wheel, keep your hands off for 15 seconds. It may spin by itself.
 
 > [!IMPORTANT]
 > Plug the wheel in **before** you open Steam. Steam blocks the wheel while it's asleep.
@@ -96,6 +100,7 @@ cd tmx-mac
 |---|---|
 | **The wheel does nothing** | Quit Steam, unplug the wheel, wait 5 seconds and plug it back in. |
 | **The wheel is stiff** | Normal until a game takes it. Choose **Motor > Loosen Wheel**. |
+| **The centre or the pedals are off** | Open **Wheel** and click **Calibrate**. |
 | **ETS2 ignores the wheel** | Click **OK** when it asks about SDK features. It asks on every start. |
 | **ETS2 steers late or too much** | Quit the game, open its page in the app and click **Repair**. Don't set up the wheel in the game's own menu. |
 | **It stopped after a game update** | Click **Repair** on the game's page. |
@@ -126,7 +131,7 @@ You use this at your own risk.
 | ETS2, steering | ⚠️ The first drive felt late and too sensitive. A fix is in, but not driven yet |
 | ETS2, forces | ⚠️ With a simulated drive on the wheel. Not tuned on the road yet |
 | Waking up by itself when plugged in | ⚠️ Not yet with the wheel |
-| The app: motor tests, centring, keyboard mode | ⚠️ Automatic tests only, not yet with the wheel |
+| The app: setup assistant, calibration, motor tests, centring, keyboard mode | ⚠️ Automatic tests only, not yet with the wheel |
 | Windows games | ⚠️ Automatic tests on Windows and in Wine. Not yet with a game or the wheel |
 | Every other game | ❌ Not tried |
 

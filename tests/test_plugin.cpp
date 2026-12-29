@@ -254,8 +254,20 @@ void test_input(void *lib, fake_fn fake, const std::string &path, const scs_tele
     fake("control", 4);
     usleep(60000);
     poll_input();
-    CHECK_NEAR(state.at("aforward"), 0.49, 0.01);
-    CHECK_NEAR(state.at("abackward"), 0.49 * 0.49 * 0.49, 0.01);
+    CHECK_NEAR(state.at("aforward"), 0.5, 0.01);
+    CHECK_NEAR(state.at("abackward"), 0.125, 0.01);
+    shutdown();
+
+    /* calibrated: 9 degrees to the right is straight, and the gas pedal only gets half way */
+    soft = fopen(path.c_str(), "w");
+    CHECK(soft != nullptr);
+    fputs("wheel_centre = 9\ngas_released = 1000\ngas_pressed = 512\n", soft);
+    fclose(soft);
+    CHECK(init(SCS_INPUT_VERSION_1_00, &p) == SCS_RESULT_ok);
+    usleep(60000);
+    poll_input(SCS_INPUT_EVENT_CALLBACK_FLAG_first_after_activation);
+    CHECK_NEAR(state.at("steering"), -9.0 / 459, 0.001);
+    CHECK_NEAR(state.at("aforward"), 1, 0.001);
     shutdown();
 
     /* own button settings: shared action, no action, an axis is not allowed */

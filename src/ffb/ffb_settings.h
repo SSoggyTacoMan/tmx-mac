@@ -16,6 +16,8 @@
 extern "C" {
 #endif
 
+#define FFB_CENTRE_MAX 20
+
 enum { TMX_CONTROL_COUNT = 17, TMX_ACTION_LEN = 16 }; /* buttons 1-13, then d-pad up, right, down, left */
 
 struct ffb_settings {
@@ -24,6 +26,8 @@ struct ffb_settings {
     float steering_softness; /* 0 = the truck follows the wheel exactly, 1 = very soft around the centre */
     float gas_softness, brake_softness; /* the same for the pedals: 1 = very soft at the start */
     float rotation;          /* degrees, lock to lock, 270 to 900 */
+    float wheel_centre;      /* degrees at which the wheel is straight, right is positive, at most FFB_CENTRE_MAX either way */
+    float gas_released, gas_pressed, brake_released, brake_pressed; /* raw, 0 to 1023 */
     float log_every;         /* seconds between lines in the game log while driving */
     char action[TMX_CONTROL_COUNT][TMX_ACTION_LEN]; /* empty = none */
 };
@@ -41,6 +45,12 @@ int ffb_settings_parse(struct ffb_settings *s, const char *text);
  * Less around zero, and full stays full.
  */
 float ffb_soften(float position, float softness);
+
+/* The wheel's position, -1 to 1, from its raw value. Full lock stays full lock on both sides. */
+float ffb_wheel_position(unsigned raw, float centre, float rotation);
+
+/* A pedal's position, 0 to 1. A little of its travel at both ends is left out, so that it really gets there. */
+float ffb_pedal_position(unsigned raw, float released, float pressed);
 
 /* Where the file is: $TMXFFB_SETTINGS, or below the home folder. False if there is no place for it. */
 bool ffb_settings_path(char *buf, size_t size);

@@ -16,10 +16,10 @@ struct WheelInput: Equatable {
     }
 
     init() {}
-    init(_ r: tmx_input) {
-        steering = Double(r.steering) / 32767.5 - 1
-        gas = tmx_pedal_pressed(r.gas, true)
-        brake = tmx_pedal_pressed(r.brake, true)
+    init(_ r: tmx_input, _ c: Calibration = Calibration(), rotation: Int = 900) {
+        steering = Double(ffb_wheel_position(UInt32(r.steering), Float(c.centre), Float(rotation)))
+        gas = Double(ffb_pedal_position(UInt32(r.gas), Float(c.gas.released), Float(c.gas.pressed)))
+        brake = Double(ffb_pedal_position(UInt32(r.brake), Float(c.brake.released), Float(c.brake.pressed)))
         clutch = tmx_pedal_pressed(r.clutch, true)
         buttons = r.buttons
         hat = Int(r.hat)
@@ -48,10 +48,14 @@ enum WheelMode {
 /// Reads the wheel on a thread of its own. Only listens, so it never disturbs a game.
 final class WheelReader {
     private let lock = NSLock()
-    private var newest: WheelInput?
+    private var newest: tmx_input?
+    private var calibration = Calibration(), rotation = 900
 
-    /// nil while there is no wheel in joystick mode.
-    var input: WheelInput? { lock.withLock { newest } }
+    /// Just what the wheel sent last. nil while there is no wheel in joystick mode.
+    var raw: tmx_input? { lock.withLock { newest } }
+    var input: WheelInput? { lock.withLock { newest.map { WheelInput($0, calibration, rotation: rotation) } } }
+
+    func use(_ calibration: Calibration, rotation: Int) { lock.withLock { (self.calibration, self.rotation) = (calibration, rotation) } }
 
     func start() {
         let thread = Thread { [self] in while true { autoreleasepool { followWheel() } } }
@@ -62,7 +66,9 @@ final class WheelReader {
     private func followWheel() {
         guard let wheel = tmx_hid_open() else { return Thread.sleep(forTimeInterval: 1) }
         var report = [UInt8](repeating: 0, count: 64)
-        store(WheelInput())
+        var untouched = tmx_input() // until it sends something
+        (untouched.steering, untouched.gas, untouched.brake, untouched.clutch, untouched.hat) = (32768, 1023, 1023, 1023, -1)
+        store(untouched)
         store(report, tmx_hid_read_now(wheel, &report, report.count))
         tmx_hid_listen(wheel, { context, bytes, length in
             let reader = Unmanaged<WheelReader>.fromOpaque(context!).takeUnretainedValue()
@@ -75,10 +81,10 @@ final class WheelReader {
 
     private func store(_ report: [UInt8], _ length: Int) {
         var decoded = tmx_input()
-        if tmx_report_decode(report, length, &decoded) == TMX_REPORT_OK { store(WheelInput(decoded)) }
+        if tmx_report_decode(report, length, &decoded) == TMX_REPORT_OK { store(decoded) }
     }
 
-    private func store(_ input: WheelInput?) { lock.withLock { newest = input } }
+    private func store(_ input: tmx_input?) { lock.withLock { newest = input } }
 }
 
 /// The motor, for everything that is not a game: tests, and centring for games that send no forces.

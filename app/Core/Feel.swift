@@ -60,6 +60,7 @@ struct PanelState: Codable, Equatable {
     var centring = 40.0 // percent, in games that have no force feedback of their own
     var menuBar = true
     var guideDone = false
+    var calibration = Calibration()
 
     init() {}
 
@@ -77,6 +78,7 @@ struct PanelState: Codable, Equatable {
         centring = read(.centring, d.centring)
         menuBar = read(.menuBar, d.menuBar)
         guideDone = read(.guideDone, d.guideDone)
+        calibration = read(.calibration, d.calibration)
     }
 
     func feel(for game: GameEntry?) -> Feel { game.flatMap { games[$0.id] } ?? feel }

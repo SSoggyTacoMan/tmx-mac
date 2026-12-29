@@ -21,6 +21,7 @@ The game also has a steering **mode**. In gamepad mode (`c_relatsteer 1` in `con
 
 - `steering_softness`: the wheel turns 900 degrees and full lock is always full lock. 0, the default, makes the truck follow exactly, 0.5 halves the reaction around the centre. Changes apply at once.
 - `rotation`: how far the wheel turns, 270 to 900 degrees. Trucks feel right at 900.
+- `wheel_centre`, `gas_released`, `gas_pressed`, `brake_released`, `brake_pressed`: written by the calibration in the control panel. The motor's own centre does not move with `wheel_centre`.
 - `log_every`: seconds between the log lines. `wheel` is the real position, `sent` what the plugin told the game, `game` what the game made of it. `game` counts left as positive, so it should be `sent` with the opposite sign.
 
 | Control | Default action |

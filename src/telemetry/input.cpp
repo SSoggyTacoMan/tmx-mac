@@ -21,8 +21,6 @@ namespace {
 
 enum { STEERING, GAS, BRAKE, FIRST_ACTION, MAX_INPUTS = FIRST_ACTION + TMX_CONTROL_COUNT };
 
-const double PEDAL_DEADZONE = 0.02;
-
 struct Input {
     scs_log_t log;
     ffb_settings settings;
@@ -36,13 +34,6 @@ struct Input {
 
 Input in;
 
-float pedal(uint16_t raw)
-{
-    const double v = (tmx_pedal_pressed(raw, true) - PEDAL_DEADZONE) / (1 - PEDAL_DEADZONE);
-
-    return v > 0 ? static_cast<float>(v) : 0.0f;
-}
-
 /* Without a wheel everything is released, so an unplugged wheel cannot leave the gas on. */
 void take_snapshot()
 {
@@ -52,10 +43,12 @@ void take_snapshot()
     in.wheel = 0;
     if (!wheel_output_input(&w))
         return;
-    in.wheel = static_cast<float>(w.steering / 32767.5 - 1);
-    in.now[STEERING] = ffb_soften(in.wheel, in.settings.steering_softness);
-    in.now[GAS] = ffb_soften(pedal(w.gas), in.settings.gas_softness);
-    in.now[BRAKE] = ffb_soften(pedal(w.brake), in.settings.brake_softness);
+    const ffb_settings &s = in.settings;
+
+    in.wheel = ffb_wheel_position(w.steering, s.wheel_centre, s.rotation);
+    in.now[STEERING] = ffb_soften(in.wheel, s.steering_softness);
+    in.now[GAS] = ffb_soften(ffb_pedal_position(w.gas, s.gas_released, s.gas_pressed), s.gas_softness);
+    in.now[BRAKE] = ffb_soften(ffb_pedal_position(w.brake, s.brake_released, s.brake_pressed), s.brake_softness);
     for (int i = 0; i < TMX_CONTROL_COUNT; i++) {
         const bool pressed = i < TMX_BUTTON_COUNT ? (w.buttons >> i & 1) != 0 : w.hat == (i - TMX_BUTTON_COUNT) * 2;
 
@@ -97,11 +90,13 @@ SCSAPI_VOID on_active(const scs_u8_t active, const scs_context_t)
 
 } // namespace
 
-void input_set_softness(const ffb_settings *s)
+void input_apply_settings(const ffb_settings *s)
 {
-    in.settings.steering_softness = s->steering_softness;
-    in.settings.gas_softness = s->gas_softness;
-    in.settings.brake_softness = s->brake_softness;
+    char actions[sizeof in.settings.action];
+
+    std::memcpy(actions, in.settings.action, sizeof actions); /* the game was told about these when it started */
+    in.settings = *s;
+    std::memcpy(in.settings.action, actions, sizeof actions);
 }
 
 void input_get_steering(float *wheel, float *sent)

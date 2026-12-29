@@ -155,6 +155,138 @@ func testKeyPlanner() {
     equal(Set(KeyboardSettings.keys.map(\.code)).count, KeyboardSettings.keys.count)
 }
 
+/// A wheel that is turned and pressed by the test, sixty times a second.
+struct FakeWheel {
+    var raw = tmx_input(), time = 0.0
+    init() { (raw.steering, raw.gas, raw.brake, raw.clutch, raw.hat) = (32768, 1010, 1023, 1023, -1) }
+
+    mutating func turn(_ degrees: Double, rotation: Double = 900) { raw.steering = UInt16(min(max((degrees / (rotation / 2) + 1) * 32767.5, 0), 65535)) }
+    mutating func wait(_ seconds: Double, _ c: inout Calibrator) {
+        for _ in 0..<Int((seconds * 60).rounded(.up)) { time += 1 / 60; c.feed(raw, at: time) }
+    }
+    mutating func press(_ pedal: WritableKeyPath<tmx_input, UInt16>, down to: UInt16, _ c: inout Calibrator) {
+        let rest = raw[keyPath: pedal]
+        for value in stride(from: Double(rest), through: Double(to), by: -30) { raw[keyPath: pedal] = UInt16(value); wait(0.01, &c) }
+        raw[keyPath: pedal] = to
+        wait(0.1, &c)
+        raw[keyPath: pedal] = rest
+        wait(0.05, &c)
+    }
+    mutating func push(_ button: Int, _ c: inout Calibrator) {
+        raw.buttons = 1 << button
+        wait(0.1, &c)
+        raw.buttons = 0
+        wait(0.05, &c)
+    }
+}
+
+func testCalibration() throws {
+    var wheel = FakeWheel(), c = Calibrator(old: Calibration(), rotation: 900)
+    wheel.turn(4)
+    wheel.wait(1, &c)
+    equal(c.step, .centre) // waits for the user
+    c.setCentre(wheel.raw)
+    equal(c.step, .turn)
+    check(abs(c.result.centre - 4) < 0.05)
+
+    wheel.turn(-30); wheel.wait(0.2, &c)
+    check(c.left > 0.5 && c.left < 0.6 && c.right == 0)
+    wheel.turn(-80); wheel.wait(0.2, &c)
+    wheel.turn(70); wheel.wait(0.2, &c)
+    check(c.left == 1 && c.right == 1 && c.completed != nil && c.step == .turn)
+    wheel.wait(1, &c)
+    equal(c.step, .gas)
+
+    // The wrong pedal is noticed, and does not count. A light touch does not either.
+    wheel.raw.brake = 200; wheel.wait(0.1, &c)
+    equal(c.problem, .wrongPedal)
+    wheel.raw.brake = 1023; wheel.wait(0.1, &c)
+    wheel.press(\.gas, down: 800, &c)
+    equal(c.step, .gas)
+    equal(c.problem, nil)
+    check(c.completed == nil)
+    wheel.press(\.gas, down: 60, &c)
+    equal(c.result.gas, Calibration.Pedal(released: 1010, pressed: 60))
+    wheel.wait(1, &c)
+    equal(c.step, .brake)
+    wheel.raw.clutch = 100; wheel.wait(0.1, &c)
+    equal(c.problem, .pedalsAreSwapped)
+    wheel.raw.clutch = 1023; wheel.wait(0.1, &c)
+    wheel.press(\.brake, down: 0, &c)
+    wheel.wait(1, &c)
+
+    // Six buttons. One with a letter and one that was already used are refused.
+    equal(c.step, .buttons)
+    equal(c.place, .leftOuter)
+    wheel.wait(0.1, &c)
+    wheel.push(4, &c)
+    equal(c.problem, .knownButton(4))
+    wheel.push(6, &c)
+    wheel.wait(1, &c)
+    equal(c.place, .leftInner)
+    wheel.wait(0.1, &c)
+    wheel.push(6, &c)
+    equal(c.problem, .knownButton(6))
+    wheel.push(5, &c)
+    wheel.wait(1, &c)
+    c.skip() // inner RB
+    equal(c.place, .rightOuter)
+    c.skipAllButtons()
+    equal(c.step, .finished)
+    equal(c.result.buttons, ["leftOuter": 6, "leftInner": 5])
+    equal(Controls.name(6, c.result), "Outer LB")
+    equal(Controls.name(7, c.result), "Button 8")
+    equal(Set(Controls.known(c.result) + Controls.unknown(c.result)).count, 17)
+    check(!Controls.unknown(c.result).contains(6))
+
+    // What the app shows afterwards: straight is 0, and the pedals use their whole range.
+    wheel.turn(4)
+    check(abs(WheelInput(wheel.raw, c.result, rotation: 900).steering) < 0.001)
+    equal(WheelInput(wheel.raw, c.result, rotation: 900).gas, 0)
+    wheel.raw.gas = 70
+    equal(WheelInput(wheel.raw, c.result, rotation: 900).gas, 1)
+    equal(try JSONDecoder().decode(Calibration.self, from: JSONEncoder().encode(c.result)), c.result)
+}
+
+func testCalibrationDetours() {
+    let old: Calibration = { var o = Calibration(); o.centre = 2; o.gas.pressed = 40; o.buttons = ["view": 7, "menu": 10]; return o }()
+    var wheel = FakeWheel(), c = Calibrator(old: old, rotation: 540)
+    wheel.turn(35, rotation: 540)
+    c.setCentre(wheel.raw)
+    equal(c.step, .centre)
+    equal(c.problem, .centreIsFarOff) // software must not hide that
+    wheel.turn(1, rotation: 540); wheel.wait(0.1, &c)
+    equal(c.problem, nil)
+
+    // Skipping everything changes nothing.
+    for _ in 0..<4 { c.skip() }
+    equal(c.step, .buttons)
+    c.skipAllButtons()
+    equal(c.step, .finished)
+    equal(c.result, old)
+
+    // Going back starts a step anew.
+    c = Calibrator(old: old, rotation: 900)
+    c.skip(); c.skip()
+    wheel = FakeWheel()
+    wheel.press(\.gas, down: 300, &c)
+    equal(c.result.gas.pressed, 300)
+    wheel.wait(1, &c)
+    equal(c.step, .brake)
+    c.back()
+    equal(c.step, .gas)
+    equal(c.pressed, 0)
+    wheel.press(\.gas, down: 10, &c)
+    equal(c.result.gas.pressed, 10)
+
+    // A button that is held down from the start is not taken for an answer.
+    c.skip(); c.skip()
+    equal(c.step, .buttons)
+    wheel.raw.buttons = 1 << 3
+    wheel.wait(0.5, &c)
+    check(c.result.buttons.isEmpty && c.completed == nil)
+}
+
 /// Every key that goes down has to come up again, whatever happens in between.
 func testKeyboardDriver() {
     let lock = NSLock()
@@ -208,6 +340,30 @@ func testWheelShape() {
     check(WheelShape.grip(450, 0) == 1 && WheelShape.grip(-450, 0) == 1 && WheelShape.grip(0, 450) == 0 && WheelShape.grip(0, -450) == 0)
 }
 
+@MainActor func testSetup() {
+    let model = Model(live: false)
+    model.wakesByItself = false
+    model.setup = .connect // without a wheel there is nothing to calibrate or to test
+    model.continueSetup()
+    equal(model.setup, .game)
+    model.goBackInSetup()
+    equal(model.setup, .connect)
+    model.mode = .joystick
+    model.setup = .welcome
+    var seen: [SetupStep] = []
+    while let step = model.setup, seen.count < 20 { seen.append(step); model.continueSetup() }
+    equal(seen, SetupStep.allCases)
+    check(model.state.guideDone)
+
+    model.setup = .motor
+    model.goBackInSetup()
+    equal(model.setup, .calibrate)
+    model.calibrator = Calibrator(old: Calibration(), rotation: 900)
+    model.calibrator?.skip()
+    model.saveCalibration()
+    check(model.calibrator == nil && model.state.calibration.date != nil)
+}
+
 @MainActor func testModel() {
     let place = SetupPlace(line: "crossover\tMy games\t/a b/c\tinstalled")
     equal(place, SetupPlace(kind: "crossover", name: "My games", path: "/a b/c", installed: true))
@@ -241,8 +397,11 @@ func testWheelShape() {
         try testState()
         testPresets()
         testKeyPlanner()
+        try testCalibration()
+        testCalibrationDetours()
         testKeyboardDriver()
         testWheelShape()
+        testSetup()
         testModel()
         print("app          \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)

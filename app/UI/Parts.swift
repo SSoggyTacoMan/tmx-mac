@@ -84,27 +84,6 @@ struct Cover: View {
     }
 }
 
-enum Controls {
-    /// In the order of the settings file. Buttons nobody has pressed yet have only a number.
-    static let names = ["Left Paddle", "Right Paddle", "X", "Button 4", "A", "Button 6", "Button 7", "Button 8", "B", "Y",
-                        "Button 11", "Button 12", "Button 13", "D-pad Up", "D-pad Right", "D-pad Down", "D-pad Left"]
-    static let named = [0, 1, 4, 8, 2, 9, 13, 15, 16, 14], unnamed = [3, 5, 6, 7, 10, 11, 12]
-
-    /// The game's own names for its actions, with something readable.
-    static let actions: [(name: String, title: String)] = [
-        ("", "None"), ("geardown", "Gear Down"), ("gearup", "Gear Up"), ("activate", "Activate"), ("engine", "Engine"),
-        ("parkingbrake", "Parking Brake"), ("light", "Lights"), ("hblight", "High Beam"), ("lighthorn", "Flash Lights"),
-        ("horn", "Horn"), ("airhorn", "Air Horn"), ("wipers", "Wipers"), ("lblinker", "Left Turn Signal"),
-        ("rblinker", "Right Turn Signal"), ("flasher4way", "Hazard Lights"), ("beacon", "Beacon"),
-        ("cruiectrl", "Cruise Control"), ("cruiectrlinc", "Cruise Faster"), ("cruiectrldec", "Cruise Slower"),
-        ("cruiectrlres", "Cruise Resume"), ("motorbrake", "Engine Brake"), ("retarderup", "Retarder Up"),
-        ("retarderdown", "Retarder Down"), ("trailerbrake", "Trailer Brake"), ("diflock", "Differential Lock"),
-        ("liftaxle", "Lift Axle"), ("attach", "Attach Trailer"), ("camcycle", "Next Camera"), ("cam1", "Inside Camera"),
-        ("cam2", "Chase Camera"), ("camreset", "Reset Camera"), ("lookleft", "Look Left"), ("lookright", "Look Right"),
-        ("navmap", "Map"), ("menu", "Menu"), ("quicksave", "Quick Save"), ("photo_mode", "Photo Mode"),
-    ]
-}
-
 extension Model {
     var statusTitle: String {
         if let busy { return busy }

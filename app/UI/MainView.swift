@@ -30,9 +30,11 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 560)
-        .alert("TMX Control Panel", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
+        .alert("TMX Control Panel", isPresented: Binding(get: { model.message != nil && model.setup == nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") {}
         } message: { Text(model.message ?? "") }
+        .sheet(isPresented: Binding(get: { model.setup != nil }, set: { if !$0 { model.endSetup() } })) { SetupAssistant(model: model).interactiveDismissDisabled() }
+        .sheet(isPresented: $model.showsCalibration, onDismiss: { model.stopCalibration() }) { CalibrationSheet(model: model).interactiveDismissDisabled() }
         .alert("The Wheel Will Move by Itself", isPresented: Binding(get: { model.askingToTest != nil }, set: { if !$0 { model.askingToTest = nil } }),
                presenting: model.askingToTest) { test in
             Button("Start Test") { model.warnedAboutMoving = true; model.test(test) }

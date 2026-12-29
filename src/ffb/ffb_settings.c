@@ -26,6 +26,11 @@ static const struct {
     FIELD(bump_deadzone, "bumps smaller than this are ignored, in m/s"),
     FIELD(force_limit, "strongest corner push and bump together, at most 0.3"),
     FIELD(slew_per_s, "how fast that force may change, per second"),
+    {"wheel_centre", "degrees at which the wheel is straight, -20 to 20", offsetof(struct ffb_settings, wheel_centre)},
+    {"gas_released", "raw value of the gas pedal at rest, 0 to 1023", offsetof(struct ffb_settings, gas_released)},
+    {"gas_pressed", "and pressed all the way", offsetof(struct ffb_settings, gas_pressed)},
+    {"brake_released", "the same for the brake pedal", offsetof(struct ffb_settings, brake_released)},
+    {"brake_pressed", "", offsetof(struct ffb_settings, brake_pressed)},
     {"log_every", "seconds between lines in the game log while driving", offsetof(struct ffb_settings, log_every)},
 };
 enum { UP_TO_ONE = 4 }; /* strength and the softnesses come first */
@@ -61,6 +66,7 @@ struct ffb_settings ffb_settings_default(void)
     s.config = ffb_config_default();
     s.strength = 1;
     s.rotation = 900;
+    s.gas_released = s.brake_released = 1023;
     s.log_every = 1;
     for (int i = 0; i < TMX_CONTROL_COUNT; i++)
         strcpy(s.action[i], controls[i].action);
@@ -72,12 +78,35 @@ float ffb_soften(float position, float softness)
     return position * (1 - softness) + position * position * position * softness;
 }
 
+static float limit(float v, float low, float high) { return v < low ? low : v > high ? high : v; }
+
+float ffb_wheel_position(unsigned raw, float centre, float rotation)
+{
+    const float half = rotation / 2, c = limit(centre, -FFB_CENTRE_MAX, FFB_CENTRE_MAX);
+    const float turned = ((float)raw / 32767.5f - 1) * half - c;
+
+    return limit(turned / (turned < 0 ? half + c : half - c), -1, 1);
+}
+
+float ffb_pedal_position(unsigned raw, float released, float pressed)
+{
+    const float spare = 0.02f, least_travel = 200;
+
+    if (!(fabsf(released - pressed) >= least_travel)) { /* nonsense, so as if never calibrated */
+        released = 1023;
+        pressed = 0;
+    }
+    return limit((((float)raw - released) / (pressed - released) - spare) / (1 - 2 * spare), 0, 1);
+}
+
 static bool set_number(struct ffb_settings *s, int field, const char *word)
 {
     char *end;
     const float value = strtof(word, &end);
 
-    if (*end || !isfinite(value) || value < 0 || (field < UP_TO_ONE && value > 1))
+    const bool centre = fields[field].offset == offsetof(struct ffb_settings, wheel_centre);
+
+    if (*end || !isfinite(value) || (centre ? fabsf(value) > FFB_CENTRE_MAX : value < 0) || (field < UP_TO_ONE && value > 1))
         return false;
     memcpy((char *)s + fields[field].offset, &value, sizeof value);
     return true;

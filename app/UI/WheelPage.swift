@@ -46,9 +46,9 @@ struct WheelPage: View {
 
     private var details: some View {
         Form {
-            if !model.state.guideDone { SetupSection(model: model) }
             GameSection(model: model)
-            PedalSection(wheel: model.wheel)
+            PedalSection(wheel: model.wheel, calibration: model.state.calibration)
+            CalibrationSection(model: model)
         }
         .formStyle(.grouped)
     }
@@ -61,7 +61,7 @@ private struct LiveWheel: View {
     var body: some View {
         let degrees = (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2
         VStack(spacing: 10) {
-            WheelView(degrees: degrees, input: wheel.input).aspectRatio(1, contentMode: .fit).frame(maxWidth: 620)
+            WheelView(degrees: degrees, input: wheel.input, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration).aspectRatio(1, contentMode: .fit).frame(maxWidth: 620)
             VStack(spacing: 2) {
                 if let test = model.runningTest {
                     HStack(spacing: 14) {
@@ -85,6 +85,7 @@ private struct LiveWheel: View {
 
 private struct PedalSection: View {
     @ObservedObject var wheel: LiveInput
+    let calibration: Calibration
 
     var body: some View {
         let input = wheel.input ?? WheelInput()
@@ -94,7 +95,7 @@ private struct PedalSection: View {
         }
         Section("Buttons") {
             LabeledContent("Pressed") {
-                Text((Controls.named + Controls.unnamed).filter(input.isPressed).map { Controls.names[$0] }.joined(separator: ", ").ifEmpty("None"))
+                Text(Controls.names.indices.filter(input.isPressed).map { Controls.name($0, calibration) }.joined(separator: ", ").ifEmpty("None"))
             }
         }
     }
@@ -130,38 +131,16 @@ private struct GameSection: View {
     }
 }
 
-/// What to do the first time.
-private struct SetupSection: View {
+private struct CalibrationSection: View {
     @ObservedObject var model: Model
 
     var body: some View {
-        let connected = model.mode == .joystick, game = model.places.contains(where: \.installed)
-        Section {
-            step("Wake the wheel automatically", done: model.autoSwitch) {
-                Button("Turn On") { model.install("agent", title: "Turning On") }.disabled(model.busy != nil)
+        Section("Calibration") {
+            LabeledContent("Calibrated") {
+                if let date = model.state.calibration.date { Text(date, format: .dateTime.day().month().year()) } else { Text("Not Yet") }
             }
-            step("Quit Steam, then connect the wheel", done: connected) { EmptyView() }
-            step("Set up a game", done: game) { Button("Games") { model.page = .games } }
-        } header: {
-            HStack {
-                Text("Get Started")
-                Spacer()
-                Button(model.autoSwitch && connected && game ? "Done" : "Hide") { model.state.guideDone = true }.buttonStyle(.link)
-            }
-        } footer: {
-            Text("Keep your hands off the wheel for 15 seconds after you connect it. It may spin.").foregroundStyle(.secondary)
+            Button("Calibrate…") { model.showsCalibration = true }.disabled(model.mode != .joystick || model.busy != nil)
         }
-    }
-
-    private func step(_ title: String, done: Bool, @ViewBuilder button: () -> some View) -> some View {
-        HStack {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
-            Text(title)
-            Spacer()
-            if !done { button() }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(done ? "Done" : "To do")
     }
 }
 

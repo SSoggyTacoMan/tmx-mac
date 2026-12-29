@@ -46,6 +46,7 @@ enum Pictures {
         (input.steering, input.gas, input.brake, input.buttons, input.hat) = (0.04, 0.65, 0.12, 0b1_0010, 2)
         model.wheel.input = input
         (model.mode, model.autoSwitch, model.service, model.keyboardAllowed) = (.joystick, true, true, true)
+        model.state.calibration.buttons = ["leftOuter": 6, "leftInner": 5]
         model.state.guideDone = true
         model.pretend(installed: ["Euro Truck Simulator 2", "American Truck Simulator", "DiRT Rally", "SnowRunner", "F1 2017", "GRID Autosport"])
         model.places = [SetupPlace(kind: "ets2", name: "Euro Truck Simulator 2", path: "a", installed: true),
@@ -65,6 +66,7 @@ enum Pictures {
     private static func photograph(into folder: URL) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let model = await example()
+        if let icon = NSImage(contentsOfFile: "app/icon.png") { NSApp.applicationIconImage = icon }
 
         _ = await WheelModel.shared.value
 
@@ -112,10 +114,46 @@ enum Pictures {
         model.path = []
         model.page = .games
         try await take(MainView(model: model), "games-dark", size, dark: true)
-        try await take(GeneralSettings(model: model).formStyle(.grouped), "settings", CGSize(width: 520, height: 230), bar: false)
+        try await take(GeneralSettings(model: model).formStyle(.grouped), "settings", CGSize(width: 520, height: 280), bar: false)
         try await take(MenuBarPanel(model: model), "menu-bar", CGSize(width: 290, height: 330), bar: false)
-        (model.page, model.active, model.mode, model.wheel.input, model.places, model.autoSwitch) = (.wheel, nil, .missing, nil, [], false)
-        model.state.guideDone = false
-        try await take(MainView(model: model), "first-start", size)
+
+        // The assistant and the calibration, as they look inside their sheets.
+        func sheet(_ name: String, dark: Bool = false) async throws { try await take(SetupAssistant(model: model), name, CGSize(width: 580, height: 620), dark: dark, bar: false) }
+        var raw = tmx_input()
+        (raw.steering, raw.gas, raw.brake, raw.clutch, raw.hat) = (32768 + 200, 1010, 1023, 1023, -1)
+        var calibrator = Calibrator(old: Calibration(), rotation: 900)
+        model.wheel.input = WheelInput(raw)
+        (model.setup, model.calibrator) = (.calibrate, calibrator)
+        try await sheet("calibrate-centre")
+        calibrator.setCentre(raw)
+        calibrator.skip()
+        calibrator.feed(raw, at: 0)
+        raw.gas = 380
+        calibrator.feed(raw, at: 0.1)
+        model.wheel.input = WheelInput(raw)
+        model.calibrator = calibrator
+        try await sheet("calibrate-pedal")
+        raw.gas = 1010
+        model.wheel.input = WheelInput(raw)
+        calibrator.skip()
+        calibrator.skip()
+        model.calibrator = calibrator
+        try await sheet("calibrate-buttons", dark: true)
+        calibrator.skipAllButtons()
+        model.calibrator = calibrator
+        try await sheet("calibrate-done")
+        model.calibrator = nil
+        for (step, name) in [(SetupStep.motor, "setup-motor"), (.game, "setup-games"), (.finished, "setup-done")] {
+            model.setup = step
+            try await sheet(name)
+        }
+        (model.mode, model.wheel.input, model.autoSwitch, model.steamRuns) = (.missing, nil, false, true)
+        for (step, name) in [(SetupStep.welcome, "setup-welcome"), (.connect, "setup-connect")] {
+            model.setup = step
+            try await sheet(name)
+        }
+        model.setup = nil
+        (model.page, model.active, model.places) = (.wheel, nil, [])
+        try await take(MainView(model: model), "disconnected", size)
     }
 }

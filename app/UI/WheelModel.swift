@@ -7,7 +7,8 @@ final class WheelModel {
     let scene = SCNScene()
     private let turning = SCNNode(), base = SCNNode()
     private var controls: [Int: (node: SCNNode, rest: SCNVector3, travel: Double, glow: SCNMaterial, color: NSColor)] = [:]
-    private var pressed = Set<Int>()
+    private var places: [ButtonPlace: (node: SCNNode, rest: SCNVector3, glow: SCNMaterial)] = [:]
+    private var pressed = Set<Int>(), lit = Set<ButtonPlace>()
 
     /// Takes a moment, so it is made once and not on the main thread.
     static let shared = Task.detached(priority: .userInitiated) { WheelModel() }
@@ -27,13 +28,16 @@ final class WheelModel {
         scene.rootNode.addChildNode(base)
     }
 
-    func show(degrees: Double, input: WheelInput?) {
+    /// Lights what is pressed, and the one button that is asked for.
+    func show(degrees: Double, input: WheelInput?, calibration: Calibration = Calibration(), asked: ButtonPlace? = nil) {
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         turning.eulerAngles.z = -degrees * .pi / 180
         SCNTransaction.commit()
         let now = Set(controls.keys.filter { input?.isPressed($0) ?? false })
-        guard now != pressed else { return }
+        let down = Set(places.keys.filter { place in calibration.control(at: place).map { input?.isPressed($0) ?? false } ?? false })
+        let litNow = down.union(asked.map { [$0] } ?? [])
+        guard now != pressed || litNow != lit else { return }
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.07
         for id in now.symmetricDifference(pressed) {
@@ -42,8 +46,12 @@ final class WheelModel {
             c.node.position.z = c.rest.z - (isDown ? c.travel : 0)
             c.glow.emission.contents = isDown ? c.color : NSColor.black
         }
+        for (place, button) in places {
+            button.node.position.z = button.rest.z - (down.contains(place) ? 5 : 0)
+            button.glow.emission.contents = litNow.contains(place) ? NSColor(srgbRed: 0.10, green: 0.45, blue: 1, alpha: 1) : NSColor.black
+        }
         SCNTransaction.commit()
-        pressed = now
+        (pressed, lit) = (now, litNow)
     }
 
     // MARK: Parts
@@ -132,7 +140,10 @@ final class WheelModel {
         if showsMarks { turning.addChildNode(label("THRUSTMASTER", font: "Superclarendon-BlackItalic", size: 16, NSColor(white: 0.04, alpha: 1), 500, 768, z: 32.6, width: 143)) }
 
         for (x, lines) in [(464.0, false), (534, true)] {
-            turning.addChildNode(disc(x, 678, 16.5, from: 10, to: 17, chamfer: 3, dark(0.5, roughness: 0.2)))
+            let glow = dark(0.5, roughness: 0.2), button = SCNNode()
+            button.addChildNode(disc(x, 678, 16.5, from: 10, to: 17, chamfer: 3, glow))
+            places[lines ? .menu : .view] = (button, button.position, glow)
+            turning.addChildNode(button)
             let mark = picture(CGSize(width: 34, height: 34)) { _ in
                 NSColor.white.setStroke()
                 let path = NSBezierPath()
@@ -143,7 +154,7 @@ final class WheelModel {
                 }
                 path.stroke()
             }
-            turning.addChildNode(sheet(mark, CGSize(width: 34, height: 34), x, 678, z: 17.4))
+            button.addChildNode(sheet(mark, CGSize(width: 34, height: 34), x, 678, z: 17.4))
         }
         makePad()
     }
@@ -252,9 +263,11 @@ final class WheelModel {
             add(cap(b.x, b.y, plastic), b.id, plastic, b.color)
             turning.addChildNode(label(b.name, size: 16, weight: .bold, white, b.x, b.y - 33, z: 3.6))
         }
-        for (x, y) in [(278.0, 604.0), (357, 605), (642, 607), (719, 607)] {
+        for (place, x, y) in [(ButtonPlace.leftOuter, 278.0, 604.0), (.leftInner, 357, 605), (.rightInner, 642, 607), (.rightOuter, 719, 607)] {
             seat(x, y)
-            turning.addChildNode(cap(x, y, material(0.085, roughness: 0.2, metalness: 0.75), top: dark(0.95, roughness: 0.42)))
+            let sides = material(0.085, roughness: 0.2, metalness: 0.75), node = cap(x, y, sides, top: dark(0.95, roughness: 0.42))
+            places[place] = (node, node.position, sides)
+            turning.addChildNode(node)
         }
         turning.addChildNode(label("LB", size: 16, weight: .bold, white, 323, 627, z: 3.6))
         turning.addChildNode(label("RB", size: 16, weight: .bold, white, 676, 629, z: 3.6))
@@ -515,10 +528,19 @@ final class WheelModel {
 struct WheelView: NSViewRepresentable {
     var degrees: Double
     var input: WheelInput?
+    var calibration = Calibration()
+    var asked: ButtonPlace?
+    /// There is one model for all views, so only the one in front may move it.
+    var isPaused = false
 
     final class Coordinator {
         var model: WheelModel?
-        var latest: (Double, WheelInput?) = (0, nil)
+        var latest: WheelView?
+
+        func show() {
+            guard let latest, !latest.isPaused else { return }
+            model?.show(degrees: latest.degrees, input: latest.input, calibration: latest.calibration, asked: latest.asked)
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -535,7 +557,7 @@ struct WheelView: NSViewRepresentable {
         Task { @MainActor in
             let model = await WheelModel.shared.value
             coordinator.model = model
-            model.show(degrees: coordinator.latest.0, input: coordinator.latest.1)
+            coordinator.show()
             view.scene = model.scene
             view.pointOfView = model.scene.rootNode.childNode(withName: "camera", recursively: false)
         }
@@ -543,8 +565,8 @@ struct WheelView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
-        context.coordinator.latest = (degrees, input)
-        context.coordinator.model?.show(degrees: degrees, input: input)
+        context.coordinator.latest = self
+        context.coordinator.show()
         view.alphaValue = input == nil ? 0.45 : 1
         view.setAccessibilityValue("\(Int(degrees)) degrees")
     }

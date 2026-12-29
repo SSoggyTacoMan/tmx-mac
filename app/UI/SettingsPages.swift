@@ -81,13 +81,13 @@ struct ButtonsPage: View {
                     Text("Turn the wheel this far to hold the steering key down. Turn it less to tap the key.").foregroundStyle(.secondary)
                 }
             }
-            Section("Wheel") { ForEach(Controls.named, id: \.self, content: row) }
+            Section("Wheel") { ForEach(Controls.known(model.state.calibration), id: \.self, content: row) }
             Section {
-                ForEach(Controls.unnamed, id: \.self, content: row)
+                ForEach(Controls.unknown(model.state.calibration), id: \.self, content: row)
             } header: {
                 Text("Other Buttons")
             } footer: {
-                Text("Press a button on the wheel to see which one it is." + (model.buttonsForKeys ? "" : " Changes apply the next time you start the game."))
+                Text("Calibrate the wheel to give these their names." + (model.buttonsForKeys ? "" : " Changes apply the next time you start the game."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -107,7 +107,7 @@ struct ButtonsPage: View {
     @ViewBuilder private func row(_ control: Int) -> some View {
         HStack {
             PressedDot(wheel: model.wheel, control: control)
-            if model.buttonsForKeys { keyPicker(Controls.names[control], $model.state.keyboard.controls[control]) } else { actionPicker(control) }
+            if model.buttonsForKeys { keyPicker(Controls.name(control, model.state.calibration), $model.state.keyboard.controls[control]) } else { actionPicker(control) }
         }
     }
 
@@ -126,7 +126,7 @@ struct ButtonsPage: View {
         // Whatever is in the settings file stays selectable, even if it is not in our list.
         let current = model.action(control)
         let choices = Controls.actions.contains { $0.name == current } ? Controls.actions : Controls.actions + [(current, current)]
-        return Picker(Controls.names[control], selection: Binding(get: { current }, set: { model.setAction(control, $0) })) {
+        return Picker(Controls.name(control, model.state.calibration), selection: Binding(get: { current }, set: { model.setAction(control, $0) })) {
             ForEach(choices, id: \.name) { Text($0.title).tag($0.name) }
         }
     }
@@ -162,6 +162,7 @@ struct SettingsWindow: View {
 
 struct GeneralSettings: View {
     @ObservedObject var model: Model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
@@ -170,9 +171,15 @@ struct GeneralSettings: View {
             toggle("Force feedback for Windows games", "Pauses while Euro Truck Simulator 2 or American Truck Simulator is running.",
                    Binding(get: { model.service }, set: { model.install($0 ? "service" : "service-off", title: $0 ? "Turning On" : "Turning Off") }))
             toggle("Show in the menu bar", "Keeps the app running when you close its window, which keyboard mode and centring need.", $model.state.menuBar)
+            LabeledContent("Setup assistant") {
+                Button("Open…") {
+                    model.setup = .welcome
+                    openWindow(id: "main")
+                }
+            }
         }
         .disabled(model.busy != nil)
-        .frame(height: 230)
+        .frame(height: 280)
     }
 
     private func toggle(_ title: String, _ detail: String, _ value: Binding<Bool>) -> some View {
@@ -186,6 +193,7 @@ struct GeneralSettings: View {
 private struct HelpSettings: View {
     private static let answers = [
         ("The wheel doesn't respond", "Quit Steam, disconnect the wheel, wait 5 seconds and connect it again. Keep your hands off, it may spin."),
+        ("The wheel or the pedals are off", "Open Wheel and click Calibrate. This corrects this app, keyboard mode and the truck simulators. Other games have a calibration of their own."),
         ("The wheel is stiff", "This is normal until a game uses it. Choose Motor > Loosen Wheel."),
         ("Euro Truck Simulator 2 ignores the wheel", "Click OK when the game asks about SDK features. After a game update, open the game's page and click Repair."),
         ("Steering in Euro Truck Simulator 2 is late or too sensitive", "Quit the game, open its page and click Repair. Don't set up the wheel in the game's own options."),
