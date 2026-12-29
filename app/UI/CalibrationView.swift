@@ -3,18 +3,15 @@ import SwiftUI
 /// The steps themselves, for the assistant and for the window of their own.
 struct CalibrationView: View {
     @ObservedObject var model: Model
-    @ObservedObject var wheel: LiveInput
-
-    init(model: Model) { (self.model, wheel) = (model, model.wheel) }
 
     var body: some View {
         let steps = model.calibrator
         VStack(spacing: 18) {
             ZStack {
                 if steps?.step == .gas || steps?.step == .brake {
-                    PedalView(input: wheel.input, asked: steps?.completed == nil ? steps?.step : nil).transition(.opacity)
+                    PedalView(wheel: model.wheel, asked: steps?.completed == nil ? steps?.step : nil).transition(.opacity)
                 } else {
-                    WheelView(degrees: (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2, input: wheel.input,
+                    WheelView(wheel: model.wheel, rotation: model.feel.rotation,
                               calibration: steps?.result ?? model.state.calibration, asked: steps?.completed == nil ? steps?.place : nil).transition(.opacity)
                 }
             }

@@ -13,7 +13,7 @@ class ModelKit {
     init(origin: CGPoint, middle: SCNVector3 = SCNVector3Zero, distance: Double, angle: Double, view: (turn: Double, height: Double) = (0, 0), size: Double) {
         (self.origin, self.middle, self.view) = (origin, middle, view)
         scene.background.contents = NSColor.clear
-        scene.lightingEnvironment.contents = WheelTextures.studio()
+        scene.lightingEnvironment.contents = Self.studio
         scene.lightingEnvironment.intensity = 3.4
 
         let lens = SCNCamera()
@@ -125,6 +125,7 @@ class ModelKit {
         smooth(m.normal)
         return m
     }
+    private static let studio = WheelTextures.studio()
     static let speckle = WheelTextures.speckle(strength: 0.9)
 
     func smooth(_ map: SCNMaterialProperty) { (map.mipFilter, map.minificationFilter, map.magnificationFilter, map.maxAnisotropy) = (.linear, .linear, .linear, 8) }

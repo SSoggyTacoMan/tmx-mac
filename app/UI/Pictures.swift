@@ -93,7 +93,10 @@ enum Pictures {
         let model = await example()
         if let icon = NSImage(contentsOfFile: "app/icon.png") { NSApp.applicationIconImage = icon }
 
-        _ = await (WheelModel.shared(.tmx).value, WheelModel.shared(.t150).value, PedalModel.shared.value, PedalModel.brake.value, PedalModel.gas.value)
+        // Held here, or each would be made anew for every picture.
+        var held: [ModelKit] = []
+        for name in [Models.Name.wheel(.tmx), .wheel(.t150), .pedals(.both), .pedals(.brake), .pedals(.gas)] { held.append(await Models.get(name)) }
+        defer { withExtendedLifetime(held) {} }
 
         func take(_ view: some View, _ name: String, _ size: CGSize, dark: Bool = false, bar: Bool = true, sheet: Bool = false) async throws {
             let host = NSHostingController(rootView: view.environment(\.controlActiveState, .key))
@@ -112,7 +115,7 @@ enum Pictures {
             window.makeFirstResponder(nil)
             try await Task.sleep(for: .seconds(0.3))
             // Draw the models once more, now that everything is in its place.
-            for model in models(in: (window.attachedSheet ?? window).contentView) { model.needsDisplay = true; _ = model.snapshot() }
+            for model in models(in: (window.attachedSheet ?? window).contentView) where !model.redraw() { print("A model is missing in \(name).") }
             try await Task.sleep(for: .seconds(0.3))
             let content = try await SCShareableContent.currentProcess
             let wanted = sheet ? window.attachedSheet ?? window : window

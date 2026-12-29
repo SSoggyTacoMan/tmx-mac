@@ -149,9 +149,9 @@ private struct WheelTile: View {
     @ObservedObject var wheel: LiveInput
 
     var body: some View {
-        let degrees = (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2, ready = model.mode == .joystick
+        let rotation = model.feel.rotation, ready = model.mode == .joystick
         HStack(spacing: 14) {
-            WheelView(degrees: degrees, input: wheel.input, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
+            WheelView(wheel: wheel, rotation: rotation, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
                 .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.kind.name).font(.headline)
@@ -160,8 +160,8 @@ private struct WheelTile: View {
                     Text(model.statusTitle).foregroundStyle(.secondary)
                 }
                 .font(.subheadline)
-                if ready, wheel.input != nil {
-                    Text("\(Int(degrees.rounded()))°").font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
+                if ready, wheel.isConnected {
+                    LiveNumber(wheel: wheel, label: "Turned", style: .title2, alignment: .left) { "\(Int($0.degrees(rotation).rounded()))°" }.frame(width: 80, height: 22)
                 } else if model.busy == nil {
                     Text(model.statusDetail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if model.mode == .powerOn, !model.autoSwitch, !model.steamRuns { Button("Wake Wheel") { model.switchNow() }.capsuleButtons().padding(.top, 3) }

@@ -31,10 +31,24 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Where the wheel is right now. Apart from the rest, because it changes sixty times a second and only two views care.
+/// Where the wheel is right now. Apart from the rest, because it changes sixty times a second.
+/// SwiftUI only hears of what changes now and then. What moves with the wheel listens to `moves` and draws itself.
 @MainActor
 final class LiveInput: ObservableObject {
-    @Published var input: WheelInput?
+    let moves = CurrentValueSubject<WheelInput?, Never>(nil)
+    @Published private(set) var isConnected = false
+    @Published private(set) var pressed: [Int] = []
+
+    var input: WheelInput? {
+        get { moves.value }
+        set {
+            guard newValue != moves.value else { return }
+            moves.send(newValue)
+            let now = newValue.map { input in Controls.names.indices.filter(input.isPressed) } ?? []
+            if now != pressed { pressed = now }
+            if (newValue != nil) != isConnected { isConnected = newValue != nil }
+        }
+    }
 }
 
 @MainActor
@@ -94,7 +108,7 @@ final class Model: ObservableObject {
     private let sendKey: (Int, Bool) -> Void
     private let live: Bool
     private var known: [KnownGame] = []
-    private var timers: [Timer] = []
+    private var timers: [Timer] = [], follower: Timer?
     private var save: DispatchWorkItem?
     private var loading = false
     private var appliedRotation = 0
@@ -111,7 +125,7 @@ final class Model: ObservableObject {
         changed() // if the app ended while the forces were paused, the files still say so
         rescan()
         reader.start()
-        every(1 / 60) { $0.showInput() }
+        follow(every: Self.unseen)
         every(2) { $0.checkSystem() }
         checkSystem()
         refresh()
@@ -125,8 +139,38 @@ final class Model: ObservableObject {
         let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { if let self { action(self) } }
         }
+        timer.tolerance = seconds / 4
         RunLoop.main.add(timer, forMode: .common)
         timers.append(timer)
+    }
+
+    private static let unseen = 0.25
+
+    /// Looks at the wheel as often as somebody can see it: seldom while no window is open, and half as often behind a game.
+    private func follow(every seconds: Double) {
+        follower?.invalidate()
+        var looked = 0.0
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.showInput()
+                let now = ProcessInfo.processInfo.systemUptime
+                guard now - looked >= Self.unseen * 0.9 else { return }
+                looked = now
+                let wanted = self.pace
+                if wanted != seconds { self.follow(every: wanted) }
+            }
+        }
+        timer.tolerance = seconds == Self.unseen ? 0.05 : 0
+        RunLoop.main.add(timer, forMode: .common)
+        follower = timer
+    }
+
+    private var pace: Double {
+        if calibrator != nil { return 1 / 60 }
+        // The item in the menu bar is a window too, but only an icon wide.
+        let isSeen = NSApp?.windows.contains { $0.frame.width > 100 && $0.occlusionState.contains(.visible) } ?? false
+        return !isSeen || wheel.input == nil ? Self.unseen : NSApp.isActive ? 1 / 60 : 1 / 30
     }
 
     private func showInput() {
@@ -172,8 +216,7 @@ final class Model: ObservableObject {
 
         // The game that runs decides about rotation, strength and keyboard mode.
         if let game = library.first(where: { entry in programs.values.contains { entry.contains(program: $0.path) } }) {
-            activeIsRunning = true
-            active = game
+            if !activeIsRunning || active != game { (activeIsRunning, active) = (true, game) } // assigning alone would redraw every view
         } else if activeIsRunning {
             activeIsRunning = false
             active = nil

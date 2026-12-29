@@ -7,13 +7,9 @@ import SwiftUI
 final class PedalModel: ModelKit {
     enum Part { case both, brake, gas }
 
-    static let shared = Task.detached(priority: .userInitiated) { PedalModel(.both) }
-    /// One pedal on its own, seen almost from the front.
-    static let brake = Task.detached(priority: .userInitiated) { PedalModel(.brake) }
-    static let gas = Task.detached(priority: .userInitiated) { PedalModel(.gas) }
-
     private struct Pedal { let arm: SCNNode, skin: [SCNMaterial] }
     private var brake: Pedal?, gas: Pedal?
+    private var shown: (brake: Double, gas: Double, asked: Calibrator.Step?)?
 
     init(_ part: Part) {
         switch part {
@@ -45,6 +41,10 @@ final class PedalModel: ModelKit {
 
     /// How far each is pressed, 0 to 1. The one that is asked for glows.
     func show(brake: Double, gas: Double, asked: Calibrator.Step? = nil) {
+        // Every change draws the whole model again, so what this one does not have does not count.
+        let now = (brake: self.brake == nil ? 0 : (brake * 500).rounded() / 500, gas: self.gas == nil ? 0 : (gas * 500).rounded() / 500, asked: asked)
+        if let shown, shown == now { return }
+        shown = now
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         for (pedal, value, isAsked) in [(self.brake, brake, asked == .brake), (self.gas, gas, asked == .gas)] {
@@ -392,42 +392,5 @@ private extension NSBezierPath {
         move(to: p[0])
         p.dropFirst().forEach(line)
         close()
-    }
-}
-
-struct PedalView: NSViewRepresentable {
-    var part = PedalModel.Part.both
-    var input: WheelInput?
-    /// The step of the calibration that asks for a pedal.
-    var asked: Calibrator.Step?
-    var isPaused = false
-
-    final class Coordinator {
-        var model: PedalModel?
-        var latest: PedalView?
-
-        func show() {
-            guard let latest, !latest.isPaused else { return }
-            model?.show(brake: latest.input?.brake ?? 0, gas: latest.input?.gas ?? 0, asked: latest.asked)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> ModelNSView {
-        let view = ModelNSView(label: "Pedals"), coordinator = context.coordinator
-        Task { @MainActor in
-            let model = await (part == .both ? PedalModel.shared : part == .brake ? PedalModel.brake : PedalModel.gas).value
-            coordinator.model = model
-            coordinator.show()
-            view.show(model)
-        }
-        return view
-    }
-
-    func updateNSView(_ view: ModelNSView, context: Context) {
-        context.coordinator.latest = self
-        context.coordinator.show()
-        view.alphaValue = input == nil ? 0.45 : 1
     }
 }

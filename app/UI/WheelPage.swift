@@ -69,9 +69,9 @@ private struct LiveWheel: View {
     @ObservedObject var wheel: LiveInput
 
     var body: some View {
-        let degrees = (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2
+        let rotation = model.feel.rotation
         VStack(spacing: 14) {
-            WheelView(degrees: degrees, input: wheel.input, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
+            WheelView(wheel: wheel, rotation: rotation, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
                 .aspectRatio(1, contentMode: .fit).frame(maxWidth: 620)
             Group {
                 if let test = model.runningTest {
@@ -81,9 +81,9 @@ private struct LiveWheel: View {
                     }
                     .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 9)
                     .glass(Capsule())
-                } else if wheel.input != nil {
-                    Text("\(Int(degrees.rounded()))°").font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
-                        .frame(minWidth: 66).padding(.horizontal, 16).padding(.vertical, 8)
+                } else if wheel.isConnected {
+                    LiveNumber(wheel: wheel, label: "Turned", style: .title2) { "\(Int($0.degrees(rotation).rounded()))°" }
+                        .frame(width: 66, height: 22).padding(.horizontal, 16).padding(.vertical, 8)
                         .glass(Capsule())
                 } else {
                     VStack(spacing: 2) {
@@ -152,15 +152,14 @@ private struct PedalCard: View {
     let calibration: Calibration
 
     var body: some View {
-        let input = wheel.input ?? WheelInput()
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 10) {
-                pedal("Brake", .brake, input)
-                pedal("Accelerator", .gas, input)
+                pedal("Brake", .brake) { $0.brake }
+                pedal("Accelerator", .gas) { $0.gas }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Buttons").font(.subheadline).foregroundStyle(.secondary)
-                Text(Controls.names.indices.filter(input.isPressed).map { Controls.name($0, calibration) }.joined(separator: ", ").ifEmpty("None pressed"))
+                Text(wheel.pressed.map { Controls.name($0, calibration) }.joined(separator: ", ").ifEmpty("None pressed"))
                     .lineLimit(2, reservesSpace: true)
             }
             .accessibilityElement(children: .combine)
@@ -168,17 +167,13 @@ private struct PedalCard: View {
         .glassCard()
     }
 
-    private func pedal(_ name: String, _ part: PedalModel.Part, _ input: WheelInput) -> some View {
-        let value = part == .brake ? input.brake : input.gas
-        return VStack(spacing: 2) {
-            PedalView(part: part, input: wheel.input).frame(height: 128)
-            Text("\(Int((value * 100).rounded()))%").font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
-            Text(name).font(.subheadline).foregroundStyle(.secondary)
+    private func pedal(_ name: String, _ part: PedalModel.Part, _ value: @escaping (WheelInput) -> Double) -> some View {
+        VStack(spacing: 2) {
+            PedalView(wheel: wheel, part: part).frame(height: 128).accessibilityHidden(true)
+            LiveNumber(wheel: wheel, label: name) { "\(Int((value($0) * 100).rounded()))%" }.frame(width: 60, height: 19)
+            Text(name).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue("\(Int((value * 100).rounded())) percent")
     }
 }
 

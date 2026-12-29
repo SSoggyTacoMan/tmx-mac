@@ -84,15 +84,16 @@ final class KeyboardDriver {
             let now = settings, rotation = self.rotation, paused = self.paused
             if now == nil { running = false }
             lock.unlock()
-            var wanted = Set<Int>()
+            var wanted = Set<Int>(), isIdle = true
             if let now, !paused, let wheel = input() {
+                isIdle = false
                 wanted = planner.keys(for: wheel, degrees: wheel.steering * rotation / 2, at: ProcessInfo.processInfo.systemUptime, now)
             }
             for key in down.subtracting(wanted) { send(key, false) }
             for key in wanted.subtracting(down) { send(key, true) }
             down = wanted
             if now == nil { return }
-            Thread.sleep(forTimeInterval: 0.008)
+            Thread.sleep(forTimeInterval: isIdle ? 0.03 : 0.008)
         }
     }
 }

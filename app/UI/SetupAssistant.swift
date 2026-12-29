@@ -164,14 +164,11 @@ private struct WelcomeStep: View {
 
 private struct ConnectStep: View {
     @ObservedObject var model: Model
-    @ObservedObject var wheel: LiveInput
-
-    init(model: Model) { (self.model, wheel) = (model, model.wheel) }
 
     var body: some View {
         if model.mode == .joystick, !model.settling {
             VStack(spacing: 20) {
-                WheelView(degrees: (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2, input: wheel.input, calibration: model.state.calibration)
+                WheelView(wheel: model.wheel, rotation: model.feel.rotation, calibration: model.state.calibration)
                     .frame(width: 330, height: 330)
                 Words(title: "Your Wheel Is Connected", detail: "Turn it a little. The one on the screen should follow.")
                 Label("Ready", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green).padding(.horizontal, 18).padding(.vertical, 10).glass(Capsule())
@@ -212,13 +209,10 @@ private struct ConnectStep: View {
 
 private struct MotorStep: View {
     @ObservedObject var model: Model
-    @ObservedObject var wheel: LiveInput
-
-    init(model: Model) { (self.model, wheel) = (model, model.wheel) }
 
     var body: some View {
         VStack(spacing: 18) {
-            WheelView(degrees: (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2, input: wheel.input, calibration: model.state.calibration)
+            WheelView(wheel: model.wheel, rotation: model.feel.rotation, calibration: model.state.calibration)
                 .frame(width: 290, height: 290)
             Words(title: "Try the Motor", detail: "Keep fingers, hair and cables away from the spokes. To stop it at any time, disconnect the wheel.")
             VStack(alignment: .leading, spacing: 8) {

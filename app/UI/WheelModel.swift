@@ -12,10 +12,7 @@ final class WheelModel: ModelKit {
 
     private let kind: WheelKind
 
-    /// Each takes a moment, so it is made once, when it is first needed, and not on the main thread.
-    static func shared(_ kind: WheelKind) -> Task<WheelModel, Never> { kind == .tmx ? tmx : t150 }
-    private static let tmx = Task.detached(priority: .userInitiated) { WheelModel(.tmx) }
-    private static let t150 = Task.detached(priority: .userInitiated) { WheelModel(.t150) }
+    private var shown = Double.infinity // degrees
 
     /// The maker's marks belong on a picture of the wheel, but not on the icon of an app that is not theirs.
     init(_ kind: WheelKind, showsBase: Bool = true, showsMarks: Bool = true) {
@@ -32,10 +29,13 @@ final class WheelModel: ModelKit {
 
     /// Lights what is pressed, and the one button that is asked for.
     func show(degrees: Double, input: WheelInput?, calibration: Calibration = Calibration(), asked: ButtonPlace? = nil) {
-        SCNTransaction.begin()
-        SCNTransaction.disableActions = true
-        turning.eulerAngles.z = -degrees * .pi / 180
-        SCNTransaction.commit()
+        if abs(degrees - shown) > 0.04 { // less than that is not even a pixel
+            shown = degrees
+            SCNTransaction.begin()
+            SCNTransaction.disableActions = true
+            turning.eulerAngles.z = -degrees * .pi / 180
+            SCNTransaction.commit()
+        }
         let now = Set(controls.keys.filter { input?.isPressed($0) ?? false })
         let down = Set(places.keys.filter { place in calibration.control(at: place).map { input?.isPressed($0) ?? false } ?? false })
         let litNow = down.union(asked.map { [$0] } ?? [])
@@ -448,87 +448,5 @@ final class WheelModel: ModelKit {
         let node = turned([(18, 0, 0), (18, 11.6, 0.9), (16.8, 12.9, 0.9), (11.6, 15.9, 0.9), (10.6, 16, 0)], x, y, sides)
         node.addChildNode(turned([(10.8, 16, 0), (5, 16.15, 2), (0, 16.15, 0)], 500, 498, top ?? sides))
         return node
-    }
-}
-
-/// Shows a model. Draws only when something changed, so a wheel at rest costs nothing.
-final class ModelNSView: SCNView {
-    private weak var kit: ModelKit?
-    private var last = CGPoint.zero
-
-    convenience init(label: String) {
-        self.init(frame: .zero)
-        backgroundColor = .clear
-        antialiasingMode = .multisampling4X
-        rendersContinuously = false
-        setAccessibilityElement(true)
-        setAccessibilityRole(.image)
-        setAccessibilityLabel(label)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-
-    func show(_ kit: ModelKit) {
-        (self.kit, scene, pointOfView) = (kit, kit.scene, kit.camera)
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        turn(to: CGPoint(x: min(max(p.x / bounds.width * 2 - 1, -1), 1), y: min(max(p.y / bounds.height * 2 - 1, -1), 1)))
-    }
-
-    override func mouseExited(with event: NSEvent) { turn(to: .zero) }
-
-    private func turn(to p: CGPoint) {
-        guard hypot(p.x - last.x, p.y - last.y) > 0.03 || p == .zero, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        last = p
-        kit?.look(p)
-    }
-}
-
-struct WheelView: NSViewRepresentable {
-    var degrees: Double
-    var input: WheelInput?
-    var calibration = Calibration()
-    var asked: ButtonPlace?
-    /// There is one model for all views, so only the one in front may move it.
-    var isPaused = false
-
-    final class Coordinator {
-        var model: WheelModel?
-        var kind: WheelKind?
-        var latest: WheelView?
-
-        func show() {
-            guard let latest, !latest.isPaused else { return }
-            model?.show(degrees: latest.degrees, input: latest.input, calibration: latest.calibration, asked: latest.asked)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> ModelNSView {
-        ModelNSView(label: "Steering wheel")
-    }
-
-    /// Shows the wheel that is connected, or was last.
-    private func load(into view: ModelNSView, _ coordinator: Coordinator) {
-        let kind = calibration.kind ?? .tmx
-        guard kind != coordinator.kind else { return }
-        coordinator.kind = kind
-        Task { @MainActor in
-            let model = await WheelModel.shared(kind).value
-            guard coordinator.kind == kind else { return }
-            coordinator.model = model
-            coordinator.show()
-            view.show(model)
-        }
-    }
-
-    func updateNSView(_ view: ModelNSView, context: Context) {
-        context.coordinator.latest = self
-        load(into: view, context.coordinator)
-        context.coordinator.show()
-        view.alphaValue = input == nil ? 0.45 : 1
-        view.setAccessibilityValue("\(Int(degrees)) degrees")
     }
 }

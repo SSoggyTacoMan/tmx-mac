@@ -425,6 +425,24 @@ func testWheelShape() {
     check(model.calibrator == nil && model.state.calibration.date != nil)
 }
 
+/// SwiftUI lays out the whole window when it hears of a change, so movements must not reach it.
+@MainActor func testQuietUpdates() {
+    let wheel = LiveInput()
+    var heard = 0, moves = 0
+    let a = wheel.objectWillChange.sink { heard += 1 }, b = wheel.moves.dropFirst().sink { _ in moves += 1 }
+    wheel.input = input(gas: 0.1)
+    equal(heard, 1) // connected
+    for i in 1...50 { wheel.input = input(gas: Double(i) / 50) }
+    check(heard == 1 && moves == 51)
+    wheel.input = wheel.input
+    equal(moves, 51)
+    wheel.input = input(buttons: 0b101)
+    check(heard == 2 && wheel.pressed == [0, 2])
+    wheel.input = nil
+    check(!wheel.isConnected && wheel.pressed.isEmpty)
+    withExtendedLifetime((a, b)) {}
+}
+
 @MainActor func testModel() {
     let place = SetupPlace(line: "crossover\tMy games\t/a b/c\tinstalled")
     equal(place, SetupPlace(kind: "crossover", name: "My games", path: "/a b/c", installed: true))
@@ -467,6 +485,7 @@ func testWheelShape() {
         testKeyboardDriver()
         testWheelShape()
         testSetup()
+        testQuietUpdates()
         testModel()
         testModelLibrary()
         try testArtwork()
