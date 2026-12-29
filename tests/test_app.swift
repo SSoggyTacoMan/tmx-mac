@@ -441,13 +441,14 @@ func testWheelShape() {
     equal(heard, 1) // connected
     for i in 1...50 { wheel.input = input(gas: Double(i) / 50) }
     check(heard == 1 && moves == 51)
-    wheel.input = wheel.input
+    let same = wheel.input
+    wheel.input = same
     equal(moves, 51)
     wheel.input = input(buttons: 0b101)
     check(heard == 2 && wheel.pressed == [0, 2])
     wheel.input = nil
     check(!wheel.isConnected && wheel.pressed.isEmpty)
-    withExtendedLifetime((a, b)) {}
+    for listener in [a, b] { listener.cancel() }
 }
 
 @MainActor func testModel() {
