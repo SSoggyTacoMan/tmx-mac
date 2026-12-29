@@ -11,6 +11,8 @@ SDK := third_party/scs_sdk_1_17/include
 # ETS2 for Mac is x86_64 only, so the plugin and its test host are too.
 GAME := -arch x86_64 -mmacosx-version-min=11.0
 SAN := -g -fsanitize=address,undefined -fno-sanitize-recover=all
+# Extra flags for every Swift compile, such as coverage or a sanitizer.
+SWIFTFLAGS :=
 
 HEADERS := $(wildcard src/*/*.h tools/probe/*.h tests/*.h)
 TOOLS := build/crossover-wheeld build/tmx-switch build/tmx-watch build/tmx-ffb build/tmx-decode build/usb_descriptors
@@ -122,11 +124,22 @@ build/app/%/TMXControlPanel: $(APP_SWIFT) app/bridge.h $(APP_C) $(HEADERS)
 		$(INC:-I%=-Xcc -I%) $(APP_SWIFT) $(@D)/*.o -framework IOKit -framework ScreenCaptureKit -o $@
 
 # The logic of the control panel, without its window.
-build/test_app: tests/test_app.swift $(wildcard app/Core/*.swift) app/UI/WheelShape.swift app/games.json app/bridge.h $(APP_C) $(HEADERS)
-	@mkdir -p build/test_app.o
-	cd build/test_app.o && $(CC) $(CFLAGS) $(INC:-I%=-I$(CURDIR)/%) -c $(APP_C:%=$(CURDIR)/%)
-	swiftc -swift-version 5 -module-name TMXTests -import-objc-header app/bridge.h $(INC:-I%=-Xcc -I%) \
-		-O tests/test_app.swift $(wildcard app/Core/*.swift) app/UI/WheelShape.swift build/test_app.o/*.o -framework IOKit -o $@
+# The app's tests get the fake wheel in place of the code that reaches a real one.
+TEST_APP_C := $(filter-out %/tmx_hid.c,$(APP_C)) tests/fake_hid.c
+TEST_APP_SWIFT := $(wildcard tests/test_app*.swift app/Core/*.swift) app/UI/WheelShape.swift
+
+build/test_app: $(TEST_APP_SWIFT) tests/test_bridge.h app/games.json app/bridge.h $(TEST_APP_C) $(HEADERS)
+	@rm -rf build/test_app.o && mkdir -p build/test_app.o
+	cd build/test_app.o && $(CC) $(CFLAGS) $(INC:-I%=-I$(CURDIR)/%) -c $(TEST_APP_C:%=$(CURDIR)/%)
+	swiftc -swift-version 5 -module-name TMXTests -import-objc-header tests/test_bridge.h $(INC:-I%=-Xcc -I%) \
+		-O $(SWIFTFLAGS) $(TEST_APP_SWIFT) build/test_app.o/*.o -framework IOKit -o $@
+
+# The command line tools with the same fake wheel, so that what --confirm does can be tested.
+build/fake-tmx-ffb: src/ffb/ffb_main.c src/ffb/measure.c src/ffb/tmx_wheel.c tests/fake_hid.c src/ffb/ffb_model.c src/watch/tmx_report.c $(HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) $(filter %.c,$^) $(APPLE) -o $@
+
+build/fake-tmx-watch: src/watch/watch_main.c src/watch/tmx_report.c tests/fake_hid.c src/ffb/tmx_wheel.c src/ffb/ffb_model.c $(HEADERS) | build
+	$(CC) $(CFLAGS) $(INC) $(filter %.c,$^) $(APPLE) -o $@
 
 build/AppIcon.icns: app/icon.png | build
 	rm -rf build/AppIcon.iconset && mkdir build/AppIcon.iconset
@@ -174,10 +187,12 @@ build/test_plugin: tests/test_plugin.cpp tests/check.h | build
 build/drive_sim: tests/drive_sim.cpp | build
 	$(CXX) $(CXXFLAGS) $(GAME) -isystem $(SDK) $< -o $@
 
-test: all build/test_app $(CW_TESTS) build/cw/build/bin/socket_check $(TESTS) build/test_plugin build/tmxffb_fake.dylib
+test: all build/test_app $(CW_TESTS) build/cw/build/bin/socket_check $(TESTS) build/test_plugin build/tmxffb_fake.dylib build/fake-tmx-ffb build/fake-tmx-watch
 	@set -e; for t in $(TESTS); do ./$$t; done
 	@./build/test_plugin build/tmxffb_fake.dylib
-	@./build/test_app
+	@# A home folder of their own: the app's tests write settings.
+	@home=$$(mktemp -d) && mkdir -p "$$home/Library/Application Support" && \
+		{ HOME="$$home" CFFIXED_USER_HOME="$$home" ./build/test_app; status=$$?; rm -rf "$$home"; exit $$status; }
 	@set -e; cd build/cw; for t in build/bin/*_check; do ./$$t; done
 	@sh $(CW)/tests/install_check.sh
 	@./tests/test_tools.sh

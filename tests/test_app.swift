@@ -436,6 +436,11 @@ func testWheelShape() {
         testWheelShape()
         testSetup()
         testModel()
+        testModelLibrary()
+        try testArtwork()
+        try testLiveModel() // before anything else listens to the fake wheel
+        testMotorOnTheFakeWheel()
+        testModelDrivesTheWheel()
         print("app          \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }

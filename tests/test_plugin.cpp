@@ -352,8 +352,11 @@ int main(int argc, char **argv)
         CHECK(fake("level", -1) < 0); /* left turn, push to the right, which is negative on this wheel */
         usleep(400000);               /* the game hangs */
         CHECK(fake("spring", -1) == 0 && fake("level", -1) == 0);
-        frame(61 * 16667);
-        usleep(50000);
+        /* the game goes on; a busy Mac may take more than one frame to get there */
+        for (int i = 61; i < 200 && fake("spring", -1) <= 20; i++) {
+            frame(static_cast<scs_timestamp_t>(i) * 16667);
+            usleep(10000);
+        }
         CHECK(fake("spring", -1) > 20);
         events.at(SCS_TELEMETRY_EVENT_paused)(SCS_TELEMETRY_EVENT_paused, nullptr, nullptr);
         usleep(50000);

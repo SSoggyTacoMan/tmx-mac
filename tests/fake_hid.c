@@ -3,6 +3,7 @@
  * Records packets; tests look the functions below up by name.
  */
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "tmx_hid.h"
@@ -47,7 +48,8 @@ __attribute__((visibility("default"))) int fake_get(const char *what, int set)
 
 struct tmx_hid *tmx_hid_open(void)
 {
-    if (!fake_present)
+    /* The command line tools cannot call fake_get, so they are told this way. */
+    if (!fake_present || getenv("FAKE_NO_WHEEL"))
         return NULL;
     fake_opens++;
     return &wheel;

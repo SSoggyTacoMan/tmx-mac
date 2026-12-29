@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks the built programs from the outside, plus the safety promises made in docs/tools.md.
-# tmx-switch and tmx-ffb are only ever run WITHOUT --confirm here.
+# tmx-switch and tmx-ffb are only ever run WITHOUT --confirm here; the fake-tmx-* builds cannot reach a wheel.
 cd "$(dirname "$0")/.." || exit 1
 fail=0
 ok() { if "${@:2}"; then n=$((n + 1)); else echo "failed: $1"; fail=1; fi; }
@@ -28,6 +28,25 @@ ok "force dry run is the default" prints "DRY RUN: nothing was sent." build/tmx-
 ok "force usage error" exits 2 build/tmx-ffb push
 ok "usage error" exits 2 build/tmx-switch --value 9
 
+# The same programs with a fake wheel. First, that they really have no way to a real one.
+ok "fake force tool cannot reach a wheel" absent_symbol IOHIDDevice build/fake-tmx-ffb
+ok "fake watch tool cannot reach a wheel" absent_symbol IOHIDDevice build/fake-tmx-watch
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+ok "release a confirmed wheel" prints "Done." build/fake-tmx-ffb release --confirm
+ok "stop a confirmed wheel" prints "Done." build/fake-tmx-ffb stop --confirm
+ok "no wheel for forces" exits 1 env FAKE_NO_WHEEL=1 build/fake-tmx-ffb stop --confirm
+ok "stopped before the forces start" bash -c 'build/fake-tmx-ffb measure --confirm --trace "$1/trace" >"$1/out" 2>&1 & p=$!
+    for _ in $(seq 100); do grep -q "Starting in" "$1/out" 2>/dev/null && break; sleep 0.1; done
+    kill -INT $p; wait $p; [ $? -eq 1 ] && grep -qF "Did not finish." "$1/out"' - "$tmp"
+ok "a trace is never overwritten" exits 2 build/fake-tmx-ffb measure --trace "$tmp/trace"
+ok "watch records" prints "reports in" build/fake-tmx-watch --seconds 0.3 --record "$tmp/record"
+ok "watch keeps what it recorded" grep -q "^# TMX" "$tmp/record"
+ok "a recording is never overwritten" exits 2 build/fake-tmx-watch --record "$tmp/record"
+ok "watch quietly" exits 0 build/fake-tmx-watch --seconds 0.1 --quiet
+ok "watch usage error" exits 2 build/fake-tmx-watch --loud
+ok "no wheel to watch" exits 1 env FAKE_NO_WHEEL=1 build/fake-tmx-watch --seconds 1
+
 # Two USB requests: the write of tmx_requests, and the question whether a wheel is a T150, which only reads (0xc1).
 ok "one USB write in the whole source" [ "$(grep -rnE '\)->(DeviceRequest|ControlRequest)' src tools | wc -l)" -eq 2 ]
 is_t150() { sed -n '/^static bool is_t150/,/^}/p' src/init/main.c; }
@@ -40,7 +59,8 @@ ok "no other way to write to a device" absent \
 p=build/tmxffb.dylib
 ok "plugin is x86_64 only" [ "$(lipo -archs $p)" = x86_64 ]
 ok "plugin exports" [ "$(nm -gU $p | awk '{print $3}' | sort | xargs)" = "_scs_input_init _scs_input_shutdown _scs_telemetry_init _scs_telemetry_shutdown" ]
-ok "plugin links system libraries only" [ -z "$(otool -L $p | tail -n +2 | grep -vE 'tmxffb.dylib|/usr/lib/lib(System.B|c\+\+.1).dylib|/System/Library/Frameworks/')" ]
+# A sanitized build links the sanitizer too.
+[ -n "${SANITIZED:-}" ] || ok "plugin links system libraries only" [ -z "$(otool -L $p | tail -n +2 | grep -vE 'tmxffb.dylib|/usr/lib/lib(System.B|c\+\+.1).dylib|/System/Library/Frameworks/')" ]
 ok "shipped plugin has no fake wheel" absent_symbol fake_get $p
 ok "plugin is signed" codesign --verify $p
 
