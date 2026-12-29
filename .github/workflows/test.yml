@@ -20,7 +20,7 @@ jobs:
       - run: shellcheck --severity=warning install.sh tests/*.sh
       - name: actionlint
         run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint"
       - name: The game list is valid
         run: |
@@ -68,7 +68,7 @@ jobs:
     timeout-minutes: 15
     env:
       WINEDEBUG: -all
-      WINEPREFIX: /tmp/prefix
+      WINEPREFIX: /home/runner/prefix
     steps:
       - uses: actions/download-artifact@v8
         with:
