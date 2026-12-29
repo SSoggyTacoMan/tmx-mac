@@ -355,23 +355,30 @@ func testKeyboardDriver() {
             if isDown { down.insert(key) } else { down.remove(key) }
         }
     })
-    func state() -> Set<Int> { usleep(60_000); return lock.withLock { down } }
+    /// Looks again until it is so: how soon the driver's thread gets its turn is up to a busy Mac.
+    func expect(_ keys: Set<Int>, line: Int = #line) {
+        let end = Date() + 5
+        while lock.withLock({ down }) != keys, Date() < end { usleep(2_000) }
+        let now = lock.withLock { down }
+        check(now == keys, "\(now) is not \(keys)", line: line)
+    }
     let s = KeyboardSettings()
-    equal(state(), [])
+    expect([])
     driver.update(s, rotation: 900, paused: false)
-    equal(state(), [s.gas, 12])
+    expect([s.gas, 12])
     driver.update(s, rotation: 900, paused: true) // another program is in front
-    equal(state(), [])
+    expect([])
     driver.update(s, rotation: 900, paused: false)
-    equal(state(), [s.gas, 12])
+    expect([s.gas, 12])
     lock.withLock { wheel = nil } // unplugged
-    equal(state(), [])
+    expect([])
     lock.withLock { wheel = input(brake: 1) }
-    equal(state(), [s.brake])
+    expect([s.brake])
     driver.update(nil, rotation: 900, paused: false)
-    equal(state(), [])
+    expect([])
     let before = lock.withLock { sent }
-    equal(state(), [])
+    usleep(100_000)
+    expect([])
     equal(lock.withLock { sent }, before)
 }
 
@@ -434,13 +441,14 @@ func testWheelShape() {
     equal(heard, 1) // connected
     for i in 1...50 { wheel.input = input(gas: Double(i) / 50) }
     check(heard == 1 && moves == 51)
-    wheel.input = wheel.input
+    let same = wheel.input
+    wheel.input = same
     equal(moves, 51)
     wheel.input = input(buttons: 0b101)
     check(heard == 2 && wheel.pressed == [0, 2])
     wheel.input = nil
     check(!wheel.isConnected && wheel.pressed.isEmpty)
-    withExtendedLifetime((a, b)) {}
+    for listener in [a, b] { listener.cancel() }
 }
 
 @MainActor func testModel() {
