@@ -14,15 +14,14 @@ final class WheelModel: ModelKit {
 
     private var shown = Double.infinity // degrees
 
-    /// The maker's marks belong on a picture of the wheel, but not on the icon of an app that is not theirs.
-    init(_ kind: WheelKind, showsBase: Bool = true, showsMarks: Bool = true) {
+    init(_ kind: WheelKind) {
         self.kind = kind
         super.init(origin: CGPoint(x: 500, y: 498), distance: 2760, angle: 21.5, size: 640)
         makeLeather()
-        makePlate(showsMarks)
+        makePlate()
         makePaddles()
         kind == .tmx ? makePods() : makeT150Pods()
-        if showsBase { kind == .tmx ? makeBase() : makeT150Base() }
+        kind == .tmx ? makeBase() : makeT150Base()
         scene.rootNode.addChildNode(turning)
         scene.rootNode.addChildNode(base)
     }
@@ -83,7 +82,7 @@ final class WheelModel: ModelKit {
         turning.addChildNode(SCNNode(geometry: geometry))
     }
 
-    private func makePlate(_ showsMarks: Bool) {
+    private func makePlate() {
         let coat = powder(0.045, roughness: 0.46, metalness: 0.2, bumps: 0.6, repeats: 6)
         let top: [(Double, Double)] = kind == .t150 ? [(221, 450), (250, 438), (280, 426.5), (310, 414.5), (340, 403), (365, 392.5), (390, 382.5), (415, 373), (450, 362)] : [(221, 448), (306, 413), (315, 416.5), (332.5, 420.5), (350, 417.5), (364, 404), (371, 388), (405, 373), (440, 359)]
         let neck: [(Double, Double)] = [(422, 716), (421, 668), (415, 627), (404, 598), (383, 574), (345, 557), (221, 555)]
@@ -100,7 +99,7 @@ final class WheelModel: ModelKit {
             }
         }
 
-        makeBadge(showsMarks)
+        makeBadge()
         for (x, y) in kind == .t150 ? [] : [(500.0, 400.0), (416, 449), (584, 449), (416, 547), (584, 547), (500, 596)] {
             turning.addChildNode(disc(x, y, 15, from: 12, to: 14, chamfer: 1, dark(0.35)))
             turning.addChildNode(disc(x, y, 7, from: 13, to: 14.6, chamfer: 0.5, dark(0.6)))
@@ -117,7 +116,7 @@ final class WheelModel: ModelKit {
             NSGradient(colors: [0.55, 0.92, 1.0, 0.86, 1.0, 0.94, 0.58].map { NSColor(white: $0, alpha: 1) })!.draw(in: whole, angle: 0)
         }
         turning.addChildNode(extruded(rounded([(408, 752), (592, 752), (592, 784), (408, 784)], radii: [5]), from: 0, to: 32, chamfer: 2.5, [metal]))
-        if showsMarks { turning.addChildNode(label("THRUSTMASTER", font: "Superclarendon-BlackItalic", size: 16, NSColor(white: 0.04, alpha: 1), 500, 768, z: 32.6, width: 143)) }
+        turning.addChildNode(label("THRUSTMASTER", font: "Superclarendon-BlackItalic", size: 16, NSColor(white: 0.04, alpha: 1), 500, 768, z: 32.6, width: 143))
 
         makePad()
         if kind == .t150 { return makeT150Buttons() }
@@ -140,12 +139,11 @@ final class WheelModel: ModelKit {
         }
     }
 
-    private func makeBadge(_ showsMarks: Bool) {
+    private func makeBadge() {
         turning.addChildNode(disc(500, 498, 70, from: 10, to: 23, chamfer: 5, dark(0.5, roughness: 0.12)))
         // A dome of clear plastic. What shines on it is the light of the scene, so it stays where it is while the wheel turns.
         let gloss = dark(0.55, roughness: 0.09)
         turning.addChildNode(turned([(64, 20, 0), (64, 23.4, 1.5), (59, 25.6, 3), (30, 28.6, 14), (0, 29.2, 0)], 500, 498, gloss))
-        guard showsMarks else { return }
         let area = CGSize(width: 140, height: 140)
         turning.addChildNode(sheet(picture(area) { [self] _ in
             NSColor.white.setFill()
