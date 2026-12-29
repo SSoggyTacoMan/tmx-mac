@@ -280,6 +280,9 @@ start_agent() {
 }
 
 start_service() {
+    mkdir -p "$home_dir"
+    # Windows games can ask for the whole motor. Half of it until somebody chooses otherwise.
+    [ -f "$home_dir/windows.conf" ] || say "-s 5000" > "$home_dir/windows.conf"
     start_job $service_job tmx-ffb.log crossover-wheeld -v -w -c "$home_dir/windows.conf"
     say "service: running, log in $logs/tmx-ffb.log"
 }

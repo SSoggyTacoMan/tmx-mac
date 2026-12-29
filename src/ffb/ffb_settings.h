@@ -22,6 +22,7 @@ struct ffb_settings {
     struct ffb_config config;
     float strength; /* 0..1, 0 = no force feedback */
     float steering_softness; /* 0 = the truck follows the wheel exactly, 1 = very soft around the centre */
+    float gas_softness, brake_softness; /* the same for the pedals: 1 = very soft at the start */
     float rotation;          /* degrees, lock to lock, 270 to 900 */
     float log_every;         /* seconds between lines in the game log while driving */
     char action[TMX_CONTROL_COUNT][TMX_ACTION_LEN]; /* empty = none */
@@ -35,8 +36,11 @@ struct ffb_settings ffb_settings_default(void);
  */
 int ffb_settings_parse(struct ffb_settings *s, const char *text);
 
-/* The steering sent to the game for a wheel position, both -1..1. Full lock stays full lock. */
-float ffb_soft_steering(float wheel, float softness);
+/*
+ * What the game is told for a position of the wheel (-1..1) or a pedal (0..1).
+ * Less around zero, and full stays full.
+ */
+float ffb_soften(float position, float softness);
 
 /* Where the file is: $TMXFFB_SETTINGS, or below the home folder. False if there is no place for it. */
 bool ffb_settings_path(char *buf, size_t size);

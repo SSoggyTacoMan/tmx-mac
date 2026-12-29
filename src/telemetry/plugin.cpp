@@ -76,7 +76,7 @@ void stop_output()
 /* The settings that somebody other than the force model needs to know. */
 void apply_settings()
 {
-    input_set_softness(g.settings.steering_softness);
+    input_set_softness(&g.settings);
     wheel_output_set_rotation(static_cast<int>(g.settings.rotation));
 }
 

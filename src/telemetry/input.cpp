@@ -53,9 +53,9 @@ void take_snapshot()
     if (!wheel_output_input(&w))
         return;
     in.wheel = static_cast<float>(w.steering / 32767.5 - 1);
-    in.now[STEERING] = ffb_soft_steering(in.wheel, in.settings.steering_softness);
-    in.now[GAS] = pedal(w.gas);
-    in.now[BRAKE] = pedal(w.brake);
+    in.now[STEERING] = ffb_soften(in.wheel, in.settings.steering_softness);
+    in.now[GAS] = ffb_soften(pedal(w.gas), in.settings.gas_softness);
+    in.now[BRAKE] = ffb_soften(pedal(w.brake), in.settings.brake_softness);
     for (int i = 0; i < TMX_CONTROL_COUNT; i++) {
         const bool pressed = i < TMX_BUTTON_COUNT ? (w.buttons >> i & 1) != 0 : w.hat == (i - TMX_BUTTON_COUNT) * 2;
 
@@ -97,9 +97,11 @@ SCSAPI_VOID on_active(const scs_u8_t active, const scs_context_t)
 
 } // namespace
 
-void input_set_softness(float softness)
+void input_set_softness(const ffb_settings *s)
 {
-    in.settings.steering_softness = softness;
+    in.settings.steering_softness = s->steering_softness;
+    in.settings.gas_softness = s->gas_softness;
+    in.settings.brake_softness = s->brake_softness;
 }
 
 void input_get_steering(float *wheel, float *sent)

@@ -81,18 +81,29 @@ final class WheelReader {
     private func store(_ input: WheelInput?) { lock.withLock { newest = input } }
 }
 
-/// Short forces to try out the motor, through the same code and limits as in a game.
-final class ForceTester {
+/// The motor, for everything that is not a game: tests, and centring for games that send no forces.
+/// Goes through the same code and limits as the ETS2 plugin, and waits while a game has the motor.
+final class Motor {
     enum Test: String, CaseIterable, Identifiable {
-        case left = "Push left", right = "Push right", centre = "Centring", heavy = "Heavy", bumps = "Bumps"
+        case left = "Turn Left", right = "Turn Right", centre = "Centring", heavy = "Weight", bumps = "Bumps"
         var id: String { rawValue }
 
         var explanation: String {
             switch self {
-            case .left, .right: return "The rim turns by itself. Hands off."
-            case .centre: return "Turn the wheel: it pulls back to the middle."
-            case .heavy: return "Turn the wheel: it moves like through honey."
-            case .bumps: return "Hold the wheel loosely: it shakes."
+            case .left, .right: return "The wheel turns by itself. Keep your hands off."
+            case .centre: return "Turn the wheel. It should pull back to the centre."
+            case .heavy: return "Turn the wheel. It should feel heavy."
+            case .bumps: return "Hold the wheel loosely. It should shake."
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .left: return "arrow.counterclockwise"
+            case .right: return "arrow.clockwise"
+            case .centre: return "arrow.right.and.line.vertical.and.arrow.left"
+            case .heavy: return "scalemass"
+            case .bumps: return "waveform.path"
             }
         }
 
@@ -109,49 +120,85 @@ final class ForceTester {
         var seconds: Double { self == .left || self == .right ? 1.5 : self == .bumps ? 2 : 6 }
     }
 
-    private let queue = DispatchQueue(label: "force test") // the C code wants one caller at a time
+    /// What centring at a given strength, in percent, asks of the motor.
+    static func centring(_ percent: Double) -> ffb_command {
+        ffb_command(spring: Float(min(max(percent, 0), 100) / 100 * 0.6), damper: 0.1, force: 0)
+    }
+
+    static let unavailable = "The motor isn't available. Quit your game, and check that the wheel is plugged in."
+
+    private let queue = DispatchQueue(label: "motor") // the C code wants one caller at a time
     private let lock = NSLock()
     private var cancelled = false
+    private var held: ffb_command?
+    private var holding = false
 
-    func stop() { lock.withLock { cancelled = true } }
+    /// Keeps a force on until it is called again with nil.
+    func hold(_ command: ffb_command?, rotation: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        held = command
+        wheel_output_set_rotation(Int32(rotation)) // has a lock of its own
+        guard command != nil, !holding else { return }
+        holding = true
+        queue.async { [self] in keepHolding() }
+    }
 
-    /// Calls back on the main queue, with a message if it could not run.
-    func run(_ test: Test, rotation: Int, finished: @escaping (String?) -> Void) {
-        lock.withLock { cancelled = false }
+    private func keepHolding() {
+        guard wheel_output_start() else { return lock.withLock { holding = false } }
+        while let command = lock.withLock({ () -> ffb_command? in
+            if held == nil || interrupted { holding = false; return nil }
+            return held
+        }) {
+            wheel_output_submit(command)
+            usleep(8_000)
+        }
+        wheel_output_stop()
+    }
+
+    private var interrupted = false
+
+    /// Runs something short on the motor, pausing whatever is held.
+    private func interrupt(rotation: Int, finished: @escaping (String?) -> Void, _ body: @escaping () -> Void) {
+        lock.withLock { interrupted = true; cancelled = false }
         queue.async { [self] in
             wheel_output_set_rotation(Int32(rotation))
-            var problem: String?
+            var problem: String? = Self.unavailable
             if wheel_output_start() {
                 let deadline = Date() + 2.5
                 while !wheel_output_connected() && Date() < deadline { usleep(20_000) }
                 if wheel_output_connected() {
-                    let start = Date()
-                    while case let t = Date().timeIntervalSince(start), t < test.seconds, !lock.withLock({ cancelled }) {
-                        wheel_output_submit(test.command(at: t))
-                        usleep(8_000)
-                    }
-                } else {
-                    problem = "The wheel is not available. Is a game using it?"
+                    body()
+                    problem = nil
                 }
                 wheel_output_stop()
-            } else {
-                problem = "Could not start the test."
             }
+            let resume = lock.withLock { () -> Bool in
+                interrupted = false
+                guard held != nil, !holding else { return false }
+                holding = true
+                return true
+            }
+            if resume { queue.async { [self] in keepHolding() } }
             DispatchQueue.main.async { finished(problem) }
         }
     }
 
+    /// Calls back on the main queue, with a message if it could not run.
+    func run(_ test: Test, rotation: Int, finished: @escaping (String?) -> Void) {
+        interrupt(rotation: rotation, finished: finished) { [self] in
+            let start = Date()
+            while case let t = Date().timeIntervalSince(start), t < test.seconds, !lock.withLock({ cancelled }) {
+                wheel_output_submit(test.command(at: t))
+                usleep(8_000)
+            }
+        }
+    }
+
+    func stopTest() { lock.withLock { cancelled = true } }
+
     /// Sets how far the wheel turns, and switches its own spring off, so that it turns freely.
     func prepare(rotation: Int, finished: @escaping (String?) -> Void) {
-        queue.async {
-            wheel_output_set_rotation(Int32(rotation))
-            let ok = wheel_output_start()
-            let deadline = Date() + 2.5
-            while ok && !wheel_output_connected() && Date() < deadline { usleep(20_000) }
-            let connected = ok && wheel_output_connected()
-            if connected { usleep(50_000) } // the rotation goes out right after connecting
-            if ok { wheel_output_stop() }
-            DispatchQueue.main.async { finished(connected ? nil : "The wheel is not available. Is a game using it?") }
-        }
+        interrupt(rotation: rotation, finished: finished) { usleep(50_000) } // the rotation goes out right after connecting
     }
 }

@@ -1,0 +1,443 @@
+import AppKit
+import Combine
+import UniformTypeIdentifiers
+
+/// A place the installer can set up, as listed by "install.sh games": ETS2, ATS, a CrossOver bottle or a Heroic game.
+struct SetupPlace: Identifiable, Equatable {
+    let kind, name, path: String
+    let installed: Bool
+    var id: String { kind + path }
+    var isWindows: Bool { kind == "crossover" || kind == "prefix" }
+    var origin: String { kind == "crossover" ? "CrossOver bottle" : kind == "prefix" ? "Heroic" : "Mac" }
+
+    init(kind: String, name: String, path: String, installed: Bool) {
+        (self.kind, self.name, self.path, self.installed) = (kind, name, path, installed)
+    }
+
+    init?(line: Substring) {
+        let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 4 else { return nil }
+        self.init(kind: f[0], name: f[1], path: f[2], installed: f[3] == "installed")
+    }
+}
+
+enum Page: String, CaseIterable, Identifiable {
+    case wheel = "Wheel", games = "Games", forces = "Force Feedback", buttons = "Buttons"
+    var id: String { rawValue }
+}
+
+enum LibraryFilter: String, CaseIterable, Identifiable {
+    case installed = "Installed", wheel = "Made for Wheels", all = "All"
+    var id: String { rawValue }
+}
+
+/// Where the wheel is right now. Apart from the rest, because it changes sixty times a second and only two views care.
+@MainActor
+final class LiveInput: ObservableObject {
+    @Published var input: WheelInput?
+}
+
+@MainActor
+final class Model: ObservableObject {
+    // The wheel and this Mac
+    let wheel = LiveInput()
+    @Published var mode = WheelMode.missing
+    @Published var steamRuns = false
+    @Published var places: [SetupPlace] = []
+    @Published var autoSwitch = false
+    @Published var service = false
+    @Published var keyboardAllowed = false
+
+    // Settings
+    @Published var state = PanelState() { didSet { if state != oldValue { changed() } } }
+    @Published var settings = ffb_settings_default() { didSet { changed() } }
+
+    // Games
+    @Published var library: [GameEntry] = []
+    @Published var active: GameEntry? { didSet { if active != oldValue { changed() } } }
+    private(set) var activeIsRunning = false
+
+    // What the window shows. Here and not in @State, which newer SDKs can only build with full Xcode.
+    @Published var page = Page.wheel
+    @Published var path: [String] = [] // the id of the game whose page is open
+    @Published var filter = LibraryFilter.installed
+    @Published var search = ""
+    @Published var buttonsForKeys = false
+    @Published var showsInspector = true
+    @Published var askingToTest: Motor.Test?
+    @Published var askingToRemove = false
+    @Published var busy: String?
+    @Published var message: String?
+    @Published var runningTest: Motor.Test?
+    @Published var newVersion: String?
+    var warnedAboutMoving = false
+
+    static let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+        ?? NSDictionary(contentsOfFile: "app/Info.plist")?["CFBundleShortVersionString"]) as? String ?? "0"
+    static let project = URL(string: "https://github.com/SSoggyTacoMan/tmx-mac")!
+    static let support = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/tmxffb")
+
+    private let reader = WheelReader(), motor = Motor()
+    private lazy var keyboard = KeyboardDriver(input: { [reader] in reader.input })
+    private let live: Bool
+    private var known: [KnownGame] = []
+    private var timers: [Timer] = []
+    private var save: DispatchWorkItem?
+    private var loading = false
+    private var appliedRotation = 0
+
+    init(live: Bool = true) {
+        self.live = live
+        known = KnownGame.load(from: Self.resources.appendingPathComponent("games.json"))
+        guard live else { return }
+        load()
+        rescan()
+        reader.start()
+        every(1 / 60) { $0.showInput() }
+        every(2) { $0.checkSystem() }
+        checkSystem()
+        refresh()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSystem() }
+        }
+    }
+
+    private func every(_ seconds: Double, _ action: @escaping @MainActor (Model) -> Void) {
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { action(self) } }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        timers.append(timer)
+    }
+
+    private func showInput() {
+        let newest = reader.input
+        if newest != wheel.input { wheel.input = newest }
+    }
+
+    private func checkSystem() {
+        let running = NSWorkspace.shared.runningApplications
+        let newMode = WheelMode.current()
+        if newMode != mode {
+            mode = newMode
+            appliedRotation = 0
+            // Not at once: a wheel that has just been switched is still finding its centre.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.applyToWheel() }
+        }
+        let steam = running.contains { $0.bundleIdentifier == "com.valvesoftware.steam" }
+        if steam != steamRuns { steamRuns = steam }
+        let allowed = KeyboardDriver.isAllowed
+        if allowed != keyboardAllowed { keyboardAllowed = allowed }
+
+        // The game that runs decides about rotation, strength and keyboard mode.
+        let programs = running.compactMap { $0.bundleURL?.path }
+        if let game = library.first(where: { entry in programs.contains(where: entry.contains(program:)) }) {
+            activeIsRunning = true
+            active = game
+        } else if activeIsRunning {
+            activeIsRunning = false
+            active = nil
+        }
+        applyToWheel()
+    }
+
+    // MARK: Games
+
+    /// Beside the app's own resources there is everything install.sh needs. Outside an app, while building, the source folder does.
+    static let resources = Bundle.main.bundlePath.hasSuffix(".app") ? Bundle.main.resourceURL! : URL(fileURLWithPath: "app")
+
+    func rescan() {
+        library = Library.entries(known: known, installed: SteamLibrary.installed(steam: Artwork.steam), added: state.added, findApp: Library.findApp)
+    }
+
+    /// Fills the library with made-up installations, for pictures.
+    func pretend(installed names: Set<String>) {
+        library = Library.entries(known: known, installed: known.filter { names.contains($0.name) }.compactMap { g in
+            g.steam.map { ($0, g.name, "/pretend/\(g.name)") }
+        }, added: [], findApp: { _ in nil })
+    }
+
+    var selected: GameEntry? { path.last.flatMap { id in library.first { $0.id == id } } }
+
+    func open(_ game: GameEntry) {
+        page = .games
+        path = [game.id]
+    }
+
+    var shownGames: [GameEntry] {
+        library.filter { game in
+            switch filter {
+            case .installed: return game.isInstalled
+            case .wheel: return game.route != .keys
+            case .all: return true
+            }
+        }.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+    }
+
+    func place(for game: GameEntry) -> SetupPlace? {
+        guard game.route == .plugin else { return nil }
+        return places.first { $0.kind == (game.steam == 227300 ? "ets2" : "ats") }
+    }
+
+    /// Starts a game, and remembers it as the one that is played.
+    func play(_ game: GameEntry) {
+        active = game
+        activeIsRunning = false
+        if let id = game.steam {
+            NSWorkspace.shared.open(URL(string: "steam://rungameid/\(id)")!)
+        } else if let path = game.path {
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        }
+    }
+
+    /// Programs dropped onto the library.
+    func add(_ files: [URL]) -> Bool {
+        let apps = files.filter { $0.pathExtension == "app" }
+        for app in apps where !library.contains(where: { $0.path == app.path }) {
+            state.added.append(AddedApp(name: app.deletingPathExtension().lastPathComponent, path: app.path))
+        }
+        if !apps.isEmpty { rescan() }
+        return !apps.isEmpty
+    }
+
+    func addGame() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.prompt = "Add"
+        panel.message = "Choose a game or program to use with the wheel."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = add([url])
+        if let game = library.first(where: { $0.path == url.path }) { open(game) }
+    }
+
+    func forget(_ game: GameEntry) {
+        state.added.removeAll { $0.path == game.path }
+        state.games[game.id] = nil
+        state.modes[game.id] = nil
+        path = []
+        rescan()
+    }
+
+    // MARK: Settings
+
+    /// What counts at this moment.
+    var feel: Feel { state.feel(for: active) }
+    var keysAreOn: Bool { active.map(state.usesKeys) ?? false }
+
+    private var file: URL { Self.support.appendingPathComponent("panel.json") }
+
+    func load() {
+        loading = true
+        defer { loading = false }
+        var path = [CChar](repeating: 0, count: 1024)
+        var badLine: Int32 = 0
+        if ffb_settings_path(&path, path.count) { ffb_settings_load(&settings, path, &badLine) }
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(PanelState.self, from: data) {
+            state = saved
+        } else {
+            state.feel = Feel(rotation: Int(settings.rotation), strength: Double(settings.strength) * 100)
+        }
+    }
+
+    /// Saves a moment after the last change. ETS2 looks at its file every second.
+    private func changed() {
+        guard live, !loading else { return }
+        applyToWheel()
+        save?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.saveNow() } }
+        save = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    func saveNow() {
+        guard let work = save else { return }
+        work.cancel()
+        save = nil
+        var path = [CChar](repeating: 0, count: 1024), text = [CChar](repeating: 0, count: 8192)
+        var effective = settings
+        effective.rotation = Float(feel.rotation)
+        effective.strength = Float(feel.strength / 100)
+        guard ffb_settings_path(&path, path.count), ffb_settings_format(&effective, &text, text.count) else { return }
+        do {
+            try FileManager.default.createDirectory(at: Self.support, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(state).write(to: file, options: .atomic)
+            try String(cString: text).write(to: URL(fileURLWithPath: String(cString: path)), atomically: true, encoding: .utf8)
+            try state.windows.text(for: feel).write(to: Self.support.appendingPathComponent("windows.conf"), atomically: true, encoding: .utf8)
+        } catch {
+            message = "Your settings could not be saved. \(error.localizedDescription)"
+        }
+        if service { Self.launch("/bin/launchctl", ["kill", "SIGUSR1", "gui/\(getuid())/local.tmx-ffb"]) { _, _ in } }
+    }
+
+    /// Brings keyboard mode, centring and rotation in line with the game. Cheap when nothing changed.
+    private func applyToWheel() {
+        guard live else { return }
+        let ready = mode == .joystick
+        keyboard.update(ready && keysAreOn && keyboardAllowed ? state.keyboard : nil, rotation: feel.rotation, paused: !gameIsInFront)
+
+        // ETS2, ATS and Windows games bring their own forces, and set the rotation themselves.
+        let route = active?.route
+        let ownForces = route == .plugin || (route == .windows && !keysAreOn)
+        let hold = ready && active != nil && !ownForces && state.centring > 0 && runningTest == nil
+        motor.hold(hold ? Motor.centring(state.centring) : nil, rotation: feel.rotation)
+        if ready, !hold, !ownForces, !service, appliedRotation != feel.rotation, runningTest == nil, busy == nil {
+            motor.prepare(rotation: feel.rotation) { _ in }
+        }
+        if ready { appliedRotation = feel.rotation }
+    }
+
+    /// Keys must only ever reach the game: a brake pedal should not type an S into somebody's homework.
+    private var gameIsInFront: Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { return false }
+        guard activeIsRunning, let active else { return true } // a Windows game, which we cannot recognise
+        return front.bundleURL.map { active.contains(program: $0.path) } ?? false
+    }
+
+    func resetForces() {
+        var fresh = ffb_settings_default()
+        for i in 0..<Int32(TMX_CONTROL_COUNT) { settings_set_action(&fresh, i, action(Int(i))) }
+        settings = fresh
+        state.feel = Feel()
+        state.windows = WindowsForces()
+        state.centring = PanelState().centring
+    }
+
+    func action(_ control: Int) -> String {
+        withUnsafePointer(to: settings) { String(cString: settings_action($0, Int32(control))) }
+    }
+
+    func setAction(_ control: Int, _ name: String) {
+        var changed = settings
+        settings_set_action(&changed, Int32(control), name)
+        settings = changed
+    }
+
+    /// Changes the strength or rotation that counts at this moment, whichever place it comes from.
+    func adjust(_ change: (inout Feel) -> Void) {
+        if let id = active?.id, var own = state.games[id] {
+            change(&own)
+            state.games[id] = own
+        } else {
+            change(&state.feel)
+        }
+    }
+
+    // MARK: Motor
+
+    func test(_ test: Motor.Test) {
+        guard live, runningTest == nil, busy == nil else { return }
+        runningTest = test
+        motor.run(test, rotation: feel.rotation) { [weak self] problem in
+            self?.runningTest = nil
+            self?.message = problem
+        }
+    }
+
+    func stopTest() { motor.stopTest() }
+
+    func loosen() {
+        busy = "Loosening the wheel"
+        motor.prepare(rotation: feel.rotation) { [weak self] problem in
+            self?.busy = nil
+            self?.message = problem
+        }
+    }
+
+    /// Lets go of every key and force. They would also end by themselves.
+    func shutDown() {
+        stopTest()
+        motor.hold(nil, rotation: feel.rotation)
+        keyboard.update(nil, rotation: feel.rotation, paused: true)
+        saveNow()
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+
+    // MARK: Installing
+
+    func install(_ arguments: String..., title: String) {
+        run(Self.resources.appendingPathComponent("install.sh").path, arguments, title: title)
+    }
+
+    func switchNow() {
+        run(Self.resources.appendingPathComponent("bin/tmx-switch").path, ["--confirm"], title: "Getting the wheel ready. Hands off")
+    }
+
+    private func run(_ program: String, _ arguments: [String], title: String) {
+        guard live, busy == nil else { return }
+        saveNow()
+        busy = title
+        Self.launch(program, arguments) { [weak self] status, output in
+            self?.busy = nil
+            if status != 0 {
+                self?.message = output.isEmpty ? "That did not work (\(status))." : output
+            } else {
+                self?.message = output.split(separator: "\n").first { $0.hasPrefix("Note: ") }.map { String($0.dropFirst(6)) }
+            }
+            self?.refresh()
+        }
+    }
+
+    func refresh() {
+        guard live else { return }
+        Self.launch(Self.resources.appendingPathComponent("install.sh").path, ["games"]) { [weak self] status, output in
+            guard let self, status == 0 else { return }
+            let lines = output.split(separator: "\n")
+            self.places = lines.compactMap(SetupPlace.init(line:))
+            self.autoSwitch = lines.contains("agent\trunning")
+            self.service = lines.contains("service\trunning")
+        }
+    }
+
+    func copyReport() {
+        Self.launch(Self.resources.appendingPathComponent("install.sh").path, ["status"]) { [weak self] _, output in
+            let system = ProcessInfo.processInfo.operatingSystemVersionString
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("TMX Control Panel \(Self.version), macOS \(system)\n\(output)", forType: .string)
+            self?.message = "Copied. Paste it into your report. It has no names or serial numbers in it."
+        }
+    }
+
+    // MARK: Updates
+
+    func lookForUpdate() {
+        busy = "Looking for a new version"
+        Task {
+            let address = URL(string: "https://api.github.com/repos/SSoggyTacoMan/tmx-mac/releases?per_page=1")!
+            struct Release: Decodable { let tag_name: String }
+            let newest = (try? await URLSession.shared.data(from: address)).flatMap { try? JSONDecoder().decode([Release].self, from: $0.0) }?.first
+            busy = nil
+            guard let newest else { return message = "GitHub could not be reached. Try again later." }
+            let version = newest.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
+            if Self.isNewer(version, than: Self.version) { newVersion = version } else { message = "You have the newest version, \(Self.version)." }
+        }
+    }
+
+    nonisolated static func isNewer(_ a: String, than b: String) -> Bool { a.compare(b, options: .numeric) == .orderedDescending }
+
+    nonisolated private static func launch(_ program: String, _ arguments: [String],
+                                           finished: @escaping @MainActor (Int32, String) -> Void) {
+        DispatchQueue.global().async {
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: program)
+            process.arguments = arguments
+            process.standardOutput = pipe
+            process.standardError = pipe
+            process.standardInput = FileHandle.nullDevice
+            var status: Int32 = -1, output = ""
+            do {
+                try process.run()
+                output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                status = process.terminationStatus
+            } catch {
+                output = error.localizedDescription
+            }
+            let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async { finished(status, text) }
+        }
+    }
+}

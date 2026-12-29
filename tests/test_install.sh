@@ -97,6 +97,7 @@ for kind in crossover prefix; do
     ok "$kind: Wine's own is back" grep -aq "Wine builtin" "$sys/dinput8.dll"
     ok "$kind: nothing left" [ ! -e "$sys/dinput8_orig.dll" ]
 done
+ok "Windows games start at half strength" grep -qx -- "-s 5000" "$support/tmxffb/windows.conf"
 ok "service file is valid" plutil -lint -s "$t/home/Library/LaunchAgents/local.tmx-ffb.plist"
 echo "somebody else's" > "$prefix/drive_c/windows/system32/dinput8.dll"
 ok "does not touch another tool's file" [ "$(run add prefix "$prefix"; echo $?)" -eq 1 ]

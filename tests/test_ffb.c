@@ -231,7 +231,7 @@ static void test_settings(void)
     CHECK_NEAR(s.config.spring_fast, 0.1, 1e-6);
     static const char *const bad[] = {"strength = 2", "strength = -1", "strength = nan", "strength", "= 1", "speed = 1",
                                       "strength = 0.5 0.6", "strength = abc", "spring_fast = inf",
-                                      "button14 = horn", "steering_softness = 1.1", "button1 = Horn", "button1 = a_name_too_long_for_it", "button1 ="};
+                                      "button14 = horn", "steering_softness = 1.1", "brake_softness = 2", "button1 = Horn", "button1 = a_name_too_long_for_it", "button1 ="};
 
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
         s = d;
@@ -240,11 +240,11 @@ static void test_settings(void)
     s = d;
     CHECK(ffb_settings_parse(&s, "button13 = horn\ndpad_up = none") == 0);
     for (float soft = 0; soft <= 1; soft += 0.25f) {
-        CHECK_NEAR(ffb_soft_steering(1, soft), 1, 1e-6);
-        CHECK_NEAR(ffb_soft_steering(-1, soft), -1, 1e-6);
-        CHECK_NEAR(ffb_soft_steering(0, soft), 0, 1e-6);
+        CHECK_NEAR(ffb_soften(1, soft), 1, 1e-6);
+        CHECK_NEAR(ffb_soften(-1, soft), -1, 1e-6);
+        CHECK_NEAR(ffb_soften(0, soft), 0, 1e-6);
         for (float x = -1; x < 1; x += 0.01f) /* turning further never steers less */
-            CHECK(ffb_soft_steering(x + 0.01f, soft) >= ffb_soft_steering(x, soft));
+            CHECK(ffb_soften(x + 0.01f, soft) >= ffb_soften(x, soft));
     }
     CHECK(!strcmp(s.action[12], "horn") && !*s.action[13] && !strcmp(s.action[0], "geardown"));
     s = d;

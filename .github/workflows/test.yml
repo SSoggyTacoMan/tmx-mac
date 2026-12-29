@@ -11,20 +11,35 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  scripts:
+  lint:
+    name: Scripts and workflows
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck --severity=warning install.sh tests/*.sh
+      - name: actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint"
+      - name: The game list is valid
+        run: |
+          jq -e 'length > 50 and all(.[]; .name and .kind and .style and (.rotation >= 270 and .rotation <= 900))' app/games.json
+          test "$(jq -r '.[].name' app/games.json | sort | uniq -d | wc -l)" -eq 0
 
-  windows-part:
+  windows-build:
+    name: Build the Windows part
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
       - run: make dll WINCC="x86_64-w64-mingw32-gcc -Werror"
+      - name: Built twice, it is the same file
+        run: |
+          mv build/t150-dinput8.dll /tmp/first.dll
+          make dll WINCC="x86_64-w64-mingw32-gcc -Werror"
+          cmp /tmp/first.dll build/t150-dinput8.dll
       - uses: actions/upload-artifact@v7
         with:
           name: windows-part
@@ -34,7 +49,8 @@ jobs:
           if-no-files-found: error
 
   windows-test:
-    needs: windows-part
+    name: Windows part on Windows
+    needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -45,10 +61,35 @@ jobs:
       - run: .\dll_check.exe .\t150-dinput8.dll
       - run: .\proxy_check.exe
 
-  test:
-    needs: windows-part
-    runs-on: macos-15
-    timeout-minutes: 20
+  wine-test:
+    name: Windows part in Wine
+    needs: windows-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WINEDEBUG: -all
+      WINEPREFIX: /tmp/prefix
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends wine
+      - run: wineboot -i
+      - name: Load the proxy in front of Wine's own file
+        run: |
+          cp "$(find /usr/lib -path '*x86_64-windows/dinput8.dll' | head -1)" dinput8_orig.dll
+          wine dll_check.exe ./t150-dinput8.dll
+          wine proxy_check.exe
+
+  mac:
+    name: Test on macOS ${{ matrix.macos }}
+    needs: windows-build
+    strategy:
+      fail-fast: false
+      matrix:
+        macos: [15, 26]
+    runs-on: macos-${{ matrix.macos }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -58,9 +99,38 @@ jobs:
       - name: Build, warnings are errors
         run: make all CC="cc -Werror" CXX="c++ -Werror"
       - name: Test, no wheel needed
-        run: make test
-      - name: Build the control panel
-        run: make dmg
+        run: make test 2>&1 | tee test.log
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Tests on macOS ${{ matrix.macos }}"
+            echo '| Part | Result |'
+            echo '|---|---|'
+            grep -E ' checks, |_check: ' test.log | sed -E 's/^([a-z_]+)[: ]+(.*)$/| \1 | \2 |/'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  app:
+    name: Build the control panel
+    needs: windows-build
+    runs-on: macos-26 # the first one with Liquid Glass
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+          path: build
+      - run: make dmg
+      - name: The app is complete and signed
+        run: |
+          app="build/TMX Control Panel.app"
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/TMXControlPanel" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64"
+          for f in games.json install.sh AppIcon.icns bin/tmx-switch bin/crossover-wheeld bin/tmxffb.dylib bin/t150-dinput8.dll; do
+            test -s "$app/Contents/Resources/$f"
+          done
+          "$app/Contents/Resources/install.sh" games
       - uses: actions/upload-artifact@v7
         with:
           name: TMX-Control-Panel
@@ -69,16 +139,19 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [scripts, windows-test, test]
+    needs: [lint, windows-test, wine-test, mac, app]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: TMX-Control-Panel
+      - name: The tag is the version of the app
+        run: grep -q "<string>${GITHUB_REF_NAME#v}</string>" app/Info.plist
       - run: sha256sum TMX-Control-Panel.dmg > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --generate-notes TMX-Control-Panel.dmg SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --prerelease --generate-notes TMX-Control-Panel.dmg SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

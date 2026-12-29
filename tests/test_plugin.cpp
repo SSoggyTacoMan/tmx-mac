@@ -245,12 +245,17 @@ void test_input(void *lib, fake_fn fake, const std::string &path, const scs_tele
     FILE *soft = fopen(path.c_str(), "w");
 
     CHECK(soft != nullptr);
-    fputs("steering_softness = 0.5\n", soft);
+    fputs("steering_softness = 0.5\nbrake_softness = 1\n", soft);
     fclose(soft);
     CHECK(init(SCS_INPUT_VERSION_1_00, &p) == SCS_RESULT_ok);
     usleep(60000);
     poll_input(SCS_INPUT_EVENT_CALLBACK_FLAG_first_after_activation);
     CHECK_NEAR(state.at("steering"), 0.104, 0.001);
+    fake("control", 4);
+    usleep(60000);
+    poll_input();
+    CHECK_NEAR(state.at("aforward"), 0.49, 0.01);
+    CHECK_NEAR(state.at("abackward"), 0.49 * 0.49 * 0.49, 0.01);
     shutdown();
 
     /* own button settings: shared action, no action, an axis is not allowed */

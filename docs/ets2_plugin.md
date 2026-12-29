@@ -5,7 +5,7 @@ One file, `tmxffb.dylib`, with two halves:
 - **Input:** gives the game steering, gas, brake and the buttons. No setup in the game's menu.
 - **Force feedback:** reads the game's telemetry, computes forces and sends them to the wheel.
 
-Install it from the control panel's Games page, or with `./install.sh`. The game asks about "advanced SDK features" on every start: press OK, otherwise the plugin does not run. A game update may remove the file; install it again then.
+Install it from the game's page in the control panel, or with `./install.sh`. The game asks about "advanced SDK features" on every start: press OK, otherwise the plugin does not run. A game update may remove the file; install it again then.
 
 ## Why it has its own input half
 

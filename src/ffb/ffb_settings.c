@@ -13,6 +13,8 @@ static const struct {
     {"strength", "everything at once, 0 to 1. 0 turns force feedback off", offsetof(struct ffb_settings, strength)},
     {"steering_softness", "0 = truck follows the wheel exactly, up to 1 = very soft around the centre",
      offsetof(struct ffb_settings, steering_softness)},
+    {"gas_softness", "the same for the gas pedal", offsetof(struct ffb_settings, gas_softness)},
+    {"brake_softness", "the same for the brake pedal", offsetof(struct ffb_settings, brake_softness)},
     {"rotation", "how far the wheel turns, lock to lock, 270 to 900 degrees", offsetof(struct ffb_settings, rotation)},
     FIELD(spring_standstill, "pull to the centre when standing still"),
     FIELD(spring_fast, "pull to the centre at high speed"),
@@ -26,7 +28,7 @@ static const struct {
     FIELD(slew_per_s, "how fast that force may change, per second"),
     {"log_every", "seconds between lines in the game log while driving", offsetof(struct ffb_settings, log_every)},
 };
-enum { UP_TO_ONE = 2 }; /* strength and softness come first */
+enum { UP_TO_ONE = 4 }; /* strength and the softnesses come first */
 enum { FIELD_COUNT = sizeof fields / sizeof *fields };
 
 static const struct {
@@ -65,9 +67,9 @@ struct ffb_settings ffb_settings_default(void)
     return s;
 }
 
-float ffb_soft_steering(float wheel, float softness)
+float ffb_soften(float position, float softness)
 {
-    return wheel * (1 - softness) + wheel * wheel * wheel * softness;
+    return position * (1 - softness) + position * position * position * softness;
 }
 
 static bool set_number(struct ffb_settings *s, int field, const char *word)

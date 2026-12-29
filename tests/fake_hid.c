@@ -24,6 +24,7 @@ static const uint8_t reports[][15] = {
     {7, 0xff, 0xff, 0xff, 3, 0, 0, 0xff, 3, 0, 0, 2, 0, 0, 2},          /* full right, gas, right paddle, d-pad right */
     {7, 0, 0, 0, 0, 0xff, 3, 0xff, 3, 0, 0, 0x10, 0, 0, 0x0f},          /* full left, brake, A */
     {7, 0x99, 0x99, 0xff, 3, 0xff, 3, 0xff, 3, 0, 0, 0, 0, 0, 0x0f},    /* 90 degrees right */
+    {7, 0xff, 0x7f, 0, 2, 0, 2, 0xff, 3, 0, 0, 0, 0, 0, 0x0f},          /* both pedals half way */
 };
 
 __attribute__((visibility("default"))) int fake_get(const char *what, int set)

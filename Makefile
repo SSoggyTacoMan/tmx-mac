@@ -113,18 +113,26 @@ APP_ARCH := arm64 x86_64
 APP_C := $(addprefix src/ffb/,ffb_gate.c ffb_model.c ffb_settings.c tmx_hid.c tmx_wheel.c wheel_lock.c wheel_output.c) src/watch/tmx_report.c
 APP_PROGRAM := $(APP_ARCH:%=build/app/%/TMXControlPanel)
 
-build/app/%/TMXControlPanel: $(wildcard app/*.swift) app/bridge.h $(APP_C) $(HEADERS)
+APP_SWIFT := $(wildcard app/Core/*.swift app/UI/*.swift)
+
+build/app/%/TMXControlPanel: $(APP_SWIFT) app/bridge.h $(APP_C) $(HEADERS)
 	@mkdir -p $(@D)
 	cd $(@D) && $(CC) $(CFLAGS) -arch $* -mmacosx-version-min=13.0 $(INC:-I%=-I$(CURDIR)/%) -c $(APP_C:%=$(CURDIR)/%)
 	swiftc -O -swift-version 5 -target $*-apple-macos13.0 -module-name TMXControlPanel -import-objc-header app/bridge.h \
-		$(INC:-I%=-Xcc -I%) app/*.swift $(@D)/*.o -framework IOKit -o $@
+		$(INC:-I%=-Xcc -I%) $(APP_SWIFT) $(@D)/*.o -framework IOKit -framework ScreenCaptureKit -o $@
 
-build/AppIcon.icns: build/app/$(shell uname -m)/TMXControlPanel
-	$< --pictures build/pictures
+# The logic of the control panel, without its window.
+build/test_app: tests/test_app.swift $(wildcard app/Core/*.swift) app/UI/WheelShape.swift app/games.json app/bridge.h $(APP_C) $(HEADERS)
+	@mkdir -p build/test_app.o
+	cd build/test_app.o && $(CC) $(CFLAGS) $(INC:-I%=-I$(CURDIR)/%) -c $(APP_C:%=$(CURDIR)/%)
+	swiftc -swift-version 5 -module-name TMXTests -import-objc-header app/bridge.h $(INC:-I%=-Xcc -I%) \
+		-O tests/test_app.swift $(wildcard app/Core/*.swift) app/UI/WheelShape.swift build/test_app.o/*.o -framework IOKit -o $@
+
+build/AppIcon.icns: app/icon.png | build
 	rm -rf build/AppIcon.iconset && mkdir build/AppIcon.iconset
 	for s in 16 32 128 256 512; do \
-		sips -z $$s $$s build/pictures/icon.png --out build/AppIcon.iconset/icon_$${s}x$$s.png >/dev/null && \
-		sips -z $$((s * 2)) $$((s * 2)) build/pictures/icon.png --out build/AppIcon.iconset/icon_$${s}x$$s@2x.png >/dev/null; \
+		sips -z $$s $$s app/icon.png --out build/AppIcon.iconset/icon_$${s}x$$s.png >/dev/null && \
+		sips -z $$((s * 2)) $$((s * 2)) app/icon.png --out build/AppIcon.iconset/icon_$${s}x$$s@2x.png >/dev/null; \
 	done
 	iconutil -c icns build/AppIcon.iconset -o $@
 
@@ -133,17 +141,22 @@ app: $(APP_PROGRAM) build/AppIcon.icns build/tmx-switch build/crossover-wheeld b
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources/bin" "$(APP)/Contents/Resources/crossover-wheel"
 	cp app/Info.plist "$(APP)/Contents/"
 	lipo -create $(APP_PROGRAM) -output "$(APP)/Contents/MacOS/TMXControlPanel"
-	cp build/AppIcon.icns install.sh LICENSE "$(APP)/Contents/Resources/"
+	cp build/AppIcon.icns app/games.json install.sh LICENSE "$(APP)/Contents/Resources/"
 	cp $(filter build/tmx% build/cross% build/t150%,$^) "$(APP)/Contents/Resources/bin/"
 	cp $(CW)/install.sh $(CW)/LICENSE "$(APP)/Contents/Resources/crossover-wheel/"
 	codesign --force --deep --sign - "$(APP)"
+
+# Opens the app's windows for a moment, one after the other.
+pictures: build/app/$(shell uname -m)/TMXControlPanel
+	$< --icon app/icon.png
+	$< --pictures build/pictures
 
 dmg: app
 	rm -rf build/dmg build/TMX-Control-Panel.dmg && mkdir build/dmg
 	cp -R "$(APP)" build/dmg/ && ln -s /Applications build/dmg/Applications
 	hdiutil create -quiet -volname "TMX Control Panel" -srcfolder build/dmg -format UDZO build/TMX-Control-Panel.dmg
 
-.PHONY: all app dll dmg test clean
+.PHONY: all app dll dmg pictures test clean
 
 build/test_switch: tests/test_switch.c src/init/tmx_switch.c
 build/test_report: tests/test_report.c src/watch/tmx_report.c src/common/hex.c
@@ -161,9 +174,10 @@ build/test_plugin: tests/test_plugin.cpp tests/check.h | build
 build/drive_sim: tests/drive_sim.cpp | build
 	$(CXX) $(CXXFLAGS) $(GAME) -isystem $(SDK) $< -o $@
 
-test: all $(CW_TESTS) build/cw/build/bin/socket_check $(TESTS) build/test_plugin build/tmxffb_fake.dylib
+test: all build/test_app $(CW_TESTS) build/cw/build/bin/socket_check $(TESTS) build/test_plugin build/tmxffb_fake.dylib
 	@set -e; for t in $(TESTS); do ./$$t; done
 	@./build/test_plugin build/tmxffb_fake.dylib
+	@./build/test_app
 	@set -e; cd build/cw; for t in build/bin/*_check; do ./$$t; done
 	@sh $(CW)/tests/install_check.sh
 	@./tests/test_tools.sh

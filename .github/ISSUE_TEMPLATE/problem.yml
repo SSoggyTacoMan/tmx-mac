@@ -1,0 +1,14 @@
+name: Something is wrong
+description: The wheel, the app or the installation does not do what it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes: {value: "If the wheel does something odd, unplug it first. That always stops it."}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, and what did you expect?}
+    validations: {required: true}
+  - type: textarea
+    id: report
+    attributes: {label: Report, description: "In the app: Settings, About, Copy Report. Paste it here.", render: text}
+    validations: {required: true}
