@@ -73,6 +73,13 @@ void stop_output()
     g.have_time = false;
 }
 
+/* The settings that somebody other than the force model needs to know. */
+void apply_settings()
+{
+    input_set_softness(g.settings.steering_softness);
+    wheel_output_set_rotation(static_cast<int>(g.settings.rotation));
+}
+
 /* Creates the settings file on first use, and reads it again whenever it changes. */
 void check_settings()
 {
@@ -88,7 +95,7 @@ void check_settings()
         if (std::memcmp(&g.settings, &defaults, sizeof defaults) != 0)
             log_line(SCS_LOG_TYPE_message, "settings file is gone, using the defaults");
         g.settings = defaults;
-        input_set_softness(defaults.steering_softness);
+        apply_settings();
         if (!ffb_settings_format(&defaults, text, sizeof text))
             return;
         char *const slash = std::strrchr(g.settings_path, '/');
@@ -111,7 +118,7 @@ void check_settings()
     if (!ffb_settings_load(&g.settings, g.settings_path, &bad))
         return;
     g.settings_time = st.st_mtimespec;
-    input_set_softness(g.settings.steering_softness);
+    apply_settings();
     if (bad)
         log_line(SCS_LOG_TYPE_warning, "settings: line %d is not understood and was skipped", bad);
     log_line(SCS_LOG_TYPE_message, "settings loaded, strength %.2f", static_cast<double>(g.settings.strength));

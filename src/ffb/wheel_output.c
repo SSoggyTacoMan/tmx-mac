@@ -7,6 +7,7 @@
 #include "ffb_gate.h"
 #include "tmx_hid.h"
 #include "tmx_wheel.h"
+#include "wheel_lock.h"
 
 enum { PERIOD_US = 8000, SEARCH_EVERY_S = 2 };
 
@@ -16,9 +17,10 @@ static struct {
     struct ffb_gate gate;
     struct ffb_command target;
     struct tmx_input input;
+    int rotation;
     bool quit, connected, have_input;
     int users; /* only touched by the caller thread */
-} out = {.lock = PTHREAD_MUTEX_INITIALIZER};
+} out = {.lock = PTHREAD_MUTEX_INITIALIZER, .rotation = TMX_ROTATION_MAX};
 
 static double now(void) { return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9; }
 
@@ -29,11 +31,12 @@ static void set_target(void *ctx, struct ffb_command c)
 }
 
 /* What the wheel should do at this moment. Returns false when it is time to end. */
-static bool next_target(struct ffb_command *c, bool connected)
+static bool next_target(struct ffb_command *c, int *rotation, bool connected)
 {
     pthread_mutex_lock(&out.lock);
     ffb_gate_tick(&out.gate, now());
     *c = out.target;
+    *rotation = out.rotation;
     out.connected = connected;
     out.have_input = out.have_input && connected;
     const bool go_on = !out.quit;
@@ -55,16 +58,24 @@ static void on_report(void *ctx, const uint8_t *report, size_t len)
     pthread_mutex_unlock(&out.lock);
 }
 
+static void disconnect_wheel(struct tmx_hid *hid)
+{
+    tmx_hid_close(hid);
+    wheel_lock_release();
+}
+
 static struct tmx_hid *connect_wheel(struct tmx_wheel *wheel)
 {
-    struct tmx_hid *hid = tmx_hid_open();
+    struct tmx_hid *hid = wheel_lock_take() ? tmx_hid_open() : NULL;
     uint8_t report[64];
 
-    if (!hid)
+    if (!hid) {
+        wheel_lock_release();
         return NULL;
+    }
     tmx_wheel_init(wheel, tmx_hid_write, hid, TMX_FORCE_SIGN);
     if (!tmx_wheel_start(wheel, now(), TMX_GAIN_MAX)) {
-        tmx_hid_close(hid);
+        disconnect_wheel(hid);
         return NULL;
     }
     tmx_hid_listen(hid, on_report, NULL);
@@ -78,23 +89,27 @@ static void *worker(void *arg)
     struct tmx_wheel wheel;
     struct ffb_command c;
     double next_search = 0;
+    int rotation, rotation_sent = 0;
 
     (void)arg;
-    while (next_target(&c, hid != NULL)) {
+    while (next_target(&c, &rotation, hid != NULL)) {
         if (!hid && now() >= next_search) {
             next_search = now() + (double)SEARCH_EVERY_S;
             hid = connect_wheel(&wheel);
+            rotation_sent = 0;
         } else if (hid && (tmx_hid_gone(hid) || !tmx_wheel_apply(&wheel, now(), c))) {
             tmx_wheel_stop(&wheel);
-            tmx_hid_close(hid);
+            disconnect_wheel(hid);
             hid = NULL;
         }
+        if (hid && rotation != rotation_sent && tmx_wheel_rotation(&wheel, rotation))
+            rotation_sent = rotation;
         if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, (double)PERIOD_US * 1e-6, false) == kCFRunLoopRunFinished)
             usleep(PERIOD_US);
     }
     if (hid) {
         tmx_wheel_stop(&wheel);
-        tmx_hid_close(hid);
+        disconnect_wheel(hid);
     }
     return NULL;
 }
@@ -110,6 +125,13 @@ bool wheel_output_start(void)
     out.quit = out.connected = out.have_input = false;
     out.users = pthread_create(&out.thread, NULL, worker, NULL) == 0;
     return out.users;
+}
+
+void wheel_output_set_rotation(int degrees)
+{
+    pthread_mutex_lock(&out.lock);
+    out.rotation = degrees;
+    pthread_mutex_unlock(&out.lock);
 }
 
 void wheel_output_submit(struct ffb_command c)

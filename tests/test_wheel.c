@@ -63,7 +63,7 @@ static void test_start(void)
 {
     static const char *const want[] = {
         "03 46 00 00", "41 00 00 01", "41 01 00 01", "41 02 00 01", "40 03 00 00", "42 05", "42 05", "42 00",
-        "40 11 55 d5", "40 04 00 00", "42 04", "43 20",
+        "40 04 00 00", "42 04", "43 20",
         "05 0e 00 00 00 00 00 00 00 00 00", "05 1c 00 00 00 00 00 00 00 46 54",
         "01 00 40 40 e8 03 00 00 00 0e 00 1c 00 00 00",
         "05 2a 00 00 00 00 00 00 00 00 00", "05 38 00 00 00 00 00 00 00 64 64",
@@ -121,7 +121,7 @@ static void test_stop_and_failures(void)
     clear();
     CHECK(!tmx_wheel_apply(&w, 101, (struct ffb_command){0.5f, 0, 0}) && rec.n == 0); /* no session, no force */
 
-    for (int k = 0; k < 24; k++) { /* wheel unplugged at any point of the start */
+    for (int k = 0; k < 23; k++) { /* wheel unplugged at any point of the start */
         clear();
         rec.fail_after = k;
         CHECK(!tmx_wheel_start(&w, 1, 0x20) && !w.active);
@@ -131,7 +131,7 @@ static void test_stop_and_failures(void)
 static void test_allow_list(void)
 {
     static const char *const refused[] = {
-        "42", "42 01", "42 04 00", "40 03 0d 00", "40 04 01 00", "40 11 ff 3f", "40 11 55 d5 00", "43 81", "43 80 00",
+        "42", "42 01", "42 04 00", "40 03 0d 00", "40 04 01 00", "40 11 fe 3f", "40 11 56 d5", "40 11 55 d5 00", "43 81", "43 80 00",
         "0a 04 90 03 00 00 00 00", "41 03 41 01", "41 00 41 02", "03 46 00 14", "03 46 00 ec", "03 0e 00 10",
         "02 54 00 e8 03 02 e8 03 01", "04 46 00 10 00 00 64 00",
         "05 0e 00 64 64 00 00 00 00 54 54", "05 0e 00 9c 9c 00 00 00 00 10 10", "05 0e 00 10 10 00 00 00 00 33 33",
@@ -150,6 +150,23 @@ static void test_allow_list(void)
             fprintf(stderr, "  should be refused: %s\n", refused[i]);
     }
     CHECK(!tmx_packet_allowed(b, 0));
+}
+
+static void test_rotation(void)
+{
+    static const struct { int degrees; const char *packet; } cases[] = {
+        {900, "40 11 55 d5"}, {270, "40 11 ff 3f"}, {360, "40 11 55 55"}, {1080, "40 11 55 d5"}, {0, "40 11 ff 3f"},
+    };
+    struct tmx_wheel w = started(1);
+
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        clear();
+        CHECK(tmx_wheel_rotation(&w, cases[i].degrees) && rec.n == 1);
+        expect(0, cases[i].packet);
+    }
+    clear();
+    for (int d = 270; d <= 900; d++) /* record() checks each one against the allow list */
+        CHECK(tmx_wheel_rotation(&w, d));
 }
 
 static void test_random_commands(void)
@@ -173,6 +190,7 @@ int main(void)
     test_apply();
     test_stop_and_failures();
     test_allow_list();
+    test_rotation();
     test_random_commands();
     return check_report("wheel");
 }

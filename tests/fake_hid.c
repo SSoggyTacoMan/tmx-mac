@@ -17,7 +17,7 @@ static tmx_hid_report listener;
 static void *listener_ctx;
 static int delivered = -1;
 _Atomic int fake_present = 1, fake_opens, fake_closes, fake_packets, fake_bad, fake_spring, fake_level, fake_session,
-    fake_control; /* which of the reports below the wheel is in */
+    fake_rotation, fake_control; /* which of the reports below the wheel is in */
 
 static const uint8_t reports[][15] = {
     {7, 0x17, 0x7f, 0xff, 3, 0xff, 3, 0xff, 3, 0, 0, 0, 0, 0, 0x0f},    /* at rest */
@@ -32,6 +32,7 @@ __attribute__((visibility("default"))) int fake_get(const char *what, int set)
         {"present", &fake_present}, {"opens", &fake_opens},   {"closes", &fake_closes}, {"packets", &fake_packets},
         {"bad", &fake_bad},         {"spring", &fake_spring}, {"level", &fake_level},   {"session", &fake_session},
         {"control", &fake_control},
+        {"rotation", &fake_rotation},
     };
 
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)
@@ -93,6 +94,8 @@ bool tmx_hid_write(void *h, const uint8_t *p, size_t len)
         fake_bad++;
     if (p[0] == 0x42 && p[1] != 0x05)
         fake_session = p[1] == 0x04;
+    if (p[0] == 0x40 && p[1] == 0x11)
+        fake_rotation = p[2] | p[3] << 8;
     if (p[0] == 0x05 && p[1] == 0x0e)
         fake_spring = p[3];
     if (p[0] == 0x03)

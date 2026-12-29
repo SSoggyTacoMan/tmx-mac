@@ -30,6 +30,8 @@ enum {
     TMX_LEVEL_MAX = 64, /* constant force the Windows driver sends for 100% */
     TMX_SPRING_SATURATION = 84,
     TMX_DAMPER_SATURATION = 100,
+    TMX_ROTATION_MIN = 270,
+    TMX_ROTATION_MAX = 900,
 };
 
 enum tmx_slot { TMX_SLOT_SPRING, TMX_SLOT_DAMPER, TMX_SLOT_FORCE, TMX_SLOT_COUNT };
@@ -57,6 +59,9 @@ void tmx_wheel_init(struct tmx_wheel *w, tmx_write write, void *ctx, int force_s
 
 /* Switches the built-in centring spring off. Works outside a session too. */
 bool tmx_wheel_release(struct tmx_wheel *w);
+
+/* How far the wheel turns, lock to lock. Brought into the limits above. */
+bool tmx_wheel_rotation(struct tmx_wheel *w, int degrees);
 
 /* Cleans up whatever an earlier program left, then starts all effects at zero. */
 bool tmx_wheel_start(struct tmx_wheel *w, double now, uint8_t gain);

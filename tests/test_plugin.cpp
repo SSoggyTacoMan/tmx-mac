@@ -5,6 +5,7 @@
  */
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <map>
@@ -303,6 +304,9 @@ int main(int argc, char **argv)
     const std::string path = std::string(settings) + "/new/settings.ini";
 
     setenv("TMXFFB_SETTINGS", path.c_str(), 1);
+    setenv("HOME", settings, 1); /* for the lock */
+    mkdir((std::string(settings) + "/Library").c_str(), 0755);
+    mkdir((std::string(settings) + "/Library/Application Support").c_str(), 0755);
     const scs_telemetry_init_params_v100_t p = params();
 
     CHECK(init(SCS_MAKE_VERSION(2, 0), &p) == SCS_RESULT_unsupported);
@@ -355,7 +359,7 @@ int main(int argc, char **argv)
     FILE *f = fopen(path.c_str(), "w");
 
     CHECK(f != nullptr);
-    fputs("strength = 0\nnonsense\n", f);
+    fputs("strength = 0\nnonsense\nrotation = 270\n", f);
     fclose(f);
     for (int i = 1; i < 260; i++) {
         frame(static_cast<scs_timestamp_t>(i) * 16667);
@@ -364,6 +368,7 @@ int main(int argc, char **argv)
     CHECK(logged("wheel connected"));
     CHECK(logged("line 2 is not understood"));
     CHECK(logged("settings loaded, strength 0.00"));
+    CHECK(fake("rotation", -1) == 0x3fff);
     CHECK(fake("session", -1) == 1 && fake("spring", -1) == 0 && fake("level", -1) == 0);
     fake("present", 0);
     for (int i = 260; i < 380; i++) {
@@ -388,7 +393,7 @@ int main(int argc, char **argv)
     CHECK(init(SCS_TELEMETRY_VERSION_1_01, &p) == SCS_RESULT_generic_error);
     unlink(path.c_str());
     rmdir((std::string(settings) + "/new").c_str());
-    rmdir(settings);
+    system((std::string("rm -rf '") + settings + "'").c_str());
 
     dlclose(lib);
     return check_report("plugin");

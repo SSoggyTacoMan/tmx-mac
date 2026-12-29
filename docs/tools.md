@@ -16,23 +16,32 @@ Needs only the Xcode Command Line Tools. `make` installs nothing.
 | `build/tmx-switch` | switches the wheel to joystick mode | only with `--confirm`, and only the two known requests |
 | `build/tmx-watch` | shows and records what the wheel sends | no |
 | `build/tmx-ffb` | loosens the wheel, stops all forces, or measures the motor | only with `--confirm`, and only packets on the allow list |
-| `build/tmxffb.dylib` | ETS2 plugin: input and force feedback, see `ets2_plugin.md` | yes, same allow list |
+| `build/tmxffb.dylib` | ETS2 and ATS plugin, see `ets2_plugin.md` | yes, same allow list |
+| `build/TMX Control Panel.app` | the control panel, `make app` | yes, same allow list |
+| `build/crossover-wheeld` | background program for Windows games | yes, what the game asks for |
+| `build/t150-dinput8.dll` | goes into a Windows game's folder, `make dll` | no, it talks to `crossover-wheeld` |
 | `build/usb_descriptors` | prints the wheel's USB descriptors | no |
 | `build/tmx-decode` | decodes joystick-mode reports from text | no, it only reads text |
 | `build/drive_sim` | plays a 20 second drive to the real plugin. Build with `make build/drive_sim` | yes, **moves the wheel** |
 
+`make app` and `make dll` need mingw: `brew install mingw-w64`.
+
 ## Install and remove
 
 ```bash
-./install.sh             # everything
-./install.sh plugin      # copies the plugin into ETS2 and ATS, in every Steam library
-./install.sh controls    # sets the games' profiles to wheel steering, see ets2_plugin.md
-./install.sh agent       # switches the wheel automatically after every plug-in and login
-./install.sh status      # what is installed, and is the wheel found
-./install.sh uninstall   # removes all of it, keeps your force feedback settings
+./install.sh                    # ETS2, ATS and the automatic switch
+./install.sh app                # builds the control panel into ~/Applications
+./install.sh games              # what can be set up: kind, name, folder, state
+./install.sh add KIND FOLDER    # sets up one of them, also CrossOver bottles and Heroic games
+./install.sh remove KIND FOLDER
+./install.sh controls           # sets the games' profiles to wheel steering, see ets2_plugin.md
+./install.sh status             # what is installed, and is the wheel found
+./install.sh uninstall          # removes all of it, keeps your settings
 ```
 
-No admin rights, no SIP change, no system extension. The agent is `~/Library/LaunchAgents/local.tmx-switch.plist`, its log is `~/Library/Logs/tmx-switch.log`. It waits 5 seconds before it switches, waits while Steam runs, and tries once per plug-in. So **plug the wheel in before opening Steam**, hands off.
+The control panel does the same with this very script.
+
+No admin rights, no SIP change, no system extension. The automatic switch is `~/Library/LaunchAgents/local.tmx-switch.plist`, its log is `~/Library/Logs/tmx-switch.log`. It waits 5 seconds before it switches, waits while Steam runs, and tries once per plug-in. So **plug the wheel in before opening Steam**, hands off.
 
 ## 1. USB descriptors
 
@@ -101,3 +110,15 @@ build/tmx-decode "07 90 82 ff 03 ff 03 ff 03 00 00 00 00 00 0f"
 ```
 
 It also reads one report per line from standard input. Add real reports from this wheel to `tests/fixtures/b67f_reports.txt`, marked `observed`, and update the count in `tests/test_report.c`.
+
+## 5. Windows games
+
+What a game sees can be checked without a game. In the folder of a game that is set up, with the background program running:
+
+```bash
+WINEPREFIX=FOLDER wine build/probe_dinput.exe      # lists the wheel, its axes and its forces
+WINEPREFIX=FOLDER wine build/probe_dinput.exe -f   # MOVES THE WHEEL, plays two effects
+tail -f ~/Library/Logs/tmx-ffb.log
+```
+
+Only one program sends forces at a time. The plugin and the control panel hold a lock on `~/Library/Application Support/tmxffb/wheel.lock` while they do, and `crossover-wheeld` lets go of the wheel until that lock is gone.

@@ -22,6 +22,7 @@ struct ffb_settings {
     struct ffb_config config;
     float strength; /* 0..1, 0 = no force feedback */
     float steering_softness; /* 0 = the truck follows the wheel exactly, 1 = very soft around the centre */
+    float rotation;          /* degrees, lock to lock, 270 to 900 */
     float log_every;         /* seconds between lines in the game log while driving */
     char action[TMX_CONTROL_COUNT][TMX_ACTION_LEN]; /* empty = none */
 };

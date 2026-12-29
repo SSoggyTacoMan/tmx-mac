@@ -13,6 +13,7 @@ static const struct {
     {"strength", "everything at once, 0 to 1. 0 turns force feedback off", offsetof(struct ffb_settings, strength)},
     {"steering_softness", "0 = truck follows the wheel exactly, up to 1 = very soft around the centre",
      offsetof(struct ffb_settings, steering_softness)},
+    {"rotation", "how far the wheel turns, lock to lock, 270 to 900 degrees", offsetof(struct ffb_settings, rotation)},
     FIELD(spring_standstill, "pull to the centre when standing still"),
     FIELD(spring_fast, "pull to the centre at high speed"),
     FIELD(damper_standstill, "heaviness when standing still"),
@@ -57,6 +58,7 @@ struct ffb_settings ffb_settings_default(void)
     memset(&s, 0, sizeof s); /* so that two of them can be compared with memcmp */
     s.config = ffb_config_default();
     s.strength = 1;
+    s.rotation = 900;
     s.log_every = 1;
     for (int i = 0; i < TMX_CONTROL_COUNT; i++)
         strcpy(s.action[i], controls[i].action);

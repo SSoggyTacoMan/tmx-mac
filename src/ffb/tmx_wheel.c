@@ -32,6 +32,9 @@ static bool condition_in_limits(const uint8_t *p, float cap, int saturation)
            p[10] == p[9];
 }
 
+/* 270 is 3FFF and 900 is D555 in Thrustmaster's driver; this gives both. */
+static int rotation_code(int degrees) { return degrees == 900 ? 0xd555 : degrees * 0xffff / 1080; }
+
 static bool same(const uint8_t *p, size_t len, const uint8_t *want, size_t want_len)
 {
     return len == want_len && !memcmp(p, want, len);
@@ -42,7 +45,6 @@ bool tmx_packet_allowed(const uint8_t *p, size_t len)
     static const uint8_t spring_rest[] = {OP_CONDITION, 0x1c, 0, 0, 0, 0, 0, 0, 0, 0x46, 0x54};
     static const uint8_t damper_rest[] = {OP_CONDITION, 0x38, 0, 0, 0, 0, 0, 0, 0, 0x64, 0x64};
     static const uint8_t force_envelope[] = {OP_ENVELOPE, 0x54, 0, 0, 0, 0, 0, 0, 0};
-    static const uint8_t range_900[] = {OP_SETTING, 0x11, 0x55, 0xd5};
     static const uint8_t type[TMX_SLOT_COUNT] = {TYPE_SPRING, TYPE_DAMPER, TYPE_CONSTANT};
 
     if (len < 2)
@@ -50,9 +52,13 @@ bool tmx_packet_allowed(const uint8_t *p, size_t len)
     switch (p[0]) {
     case OP_SESSION:
         return len == 2 && (p[1] == 0x04 || p[1] == 0x05 || p[1] == 0x00);
-    case OP_SETTING: /* rotation range of 900 degrees; centring strength and flag, only ever to zero */
-        return same(p, len, range_900, sizeof range_900) ||
-               (len == 4 && (p[1] == 0x03 || p[1] == 0x04) && !p[2] && !p[3]);
+    case OP_SETTING: { /* rotation range; centring strength and flag, only ever to zero */
+        const int value = len == 4 ? p[2] | p[3] << 8 : -1;
+
+        if (p[1] == 0x11)
+            return value >= rotation_code(TMX_ROTATION_MIN) && value <= rotation_code(TMX_ROTATION_MAX);
+        return (p[1] == 0x03 || p[1] == 0x04) && value == 0;
+    }
     case OP_GAIN:
         return len == 2 && p[1] <= TMX_GAIN_MAX;
     case OP_PLAY:
@@ -126,12 +132,19 @@ void tmx_wheel_init(struct tmx_wheel *w, tmx_write write, void *ctx, int force_s
 
 bool tmx_wheel_release(struct tmx_wheel *w) { return PUT(w, OP_SETTING, 0x03, 0, 0); }
 
+bool tmx_wheel_rotation(struct tmx_wheel *w, int degrees)
+{
+    const int d = degrees < TMX_ROTATION_MIN ? TMX_ROTATION_MIN : degrees > TMX_ROTATION_MAX ? TMX_ROTATION_MAX : degrees;
+    const int code = rotation_code(d);
+
+    return PUT(w, OP_SETTING, 0x11, (uint8_t)code, (uint8_t)(code >> 8));
+}
+
 bool tmx_wheel_start(struct tmx_wheel *w, double now, uint8_t gain)
 {
     bool ok = tmx_wheel_stop(w); /* an earlier program may have died with effects playing */
 
-    ok = ok && PUT(w, OP_SETTING, 0x11, 0x55, 0xd5) && PUT(w, OP_SETTING, 0x04, 0, 0) &&
-         PUT(w, OP_SESSION, 0x04) && PUT(w, OP_GAIN, gain);
+    ok = ok && PUT(w, OP_SETTING, 0x04, 0, 0) && PUT(w, OP_SESSION, 0x04) && PUT(w, OP_GAIN, gain);
     ok = ok && put_condition(w, TMX_SLOT_SPRING, 0, TMX_SPRING_SATURATION) &&
          PUT(w, OP_CONDITION, envelope_key(TMX_SLOT_SPRING), 0, 0, 0, 0, 0, 0, 0, 0x46, 0x54) &&
          put_commit(w, TMX_SLOT_SPRING, TYPE_SPRING);

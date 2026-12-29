@@ -5,7 +5,7 @@ One file, `tmxffb.dylib`, with two halves:
 - **Input:** gives the game steering, gas, brake and the buttons. No setup in the game's menu.
 - **Force feedback:** reads the game's telemetry, computes forces and sends them to the wheel.
 
-Install with `./install.sh plugin`. The game asks about "advanced SDK features" on every start: press OK, otherwise the plugin does not run. A game update may remove the file; install it again then.
+Install it from the control panel's Games page, or with `./install.sh`. The game asks about "advanced SDK features" on every start: press OK, otherwise the plugin does not run. A game update may remove the file; install it again then.
 
 ## Why it has its own input half
 
@@ -20,6 +20,7 @@ The game also has a steering **mode**. In gamepad mode (`c_relatsteer 1` in `con
 `~/Library/Application Support/tmxffb/settings.ini`, created on the first start. Forces can be changed while driving. Buttons need a restart of the game. Delete the file to get the defaults back.
 
 - `steering_softness`: the wheel turns 900 degrees and full lock is always full lock. 0, the default, makes the truck follow exactly, 0.5 halves the reaction around the centre. Changes apply at once.
+- `rotation`: how far the wheel turns, 270 to 900 degrees. Trucks feel right at 900.
 - `log_every`: seconds between the log lines. `wheel` is the real position, `sent` what the plugin told the game, `game` what the game made of it. `game` counts left as positive, so it should be `sent` with the opposite sign.
 
 | Control | Default action |

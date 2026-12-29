@@ -2,6 +2,7 @@ name: test
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -16,12 +17,68 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck --severity=warning install.sh tests/*.sh
-  test:
-    runs-on: macos-15
-    timeout-minutes: 15
+
+  windows-part:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - run: make dll WINCC="x86_64-w64-mingw32-gcc -Werror"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-part
+          path: |
+            build/*.dll
+            build/*.exe
+          if-no-files-found: error
+
+  windows-test:
+    needs: windows-part
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+      - run: Copy-Item $env:SystemRoot\System32\dinput8.dll .\dinput8_orig.dll
+      - run: .\dll_check.exe .\t150-dinput8.dll
+      - run: .\proxy_check.exe
+
+  test:
+    needs: windows-part
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-part
+          path: build
       - name: Build, warnings are errors
         run: make all CC="cc -Werror" CXX="c++ -Werror"
       - name: Test, no wheel needed
         run: make test
+      - name: Build the control panel
+        run: make dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TMX-Control-Panel
+          path: build/TMX-Control-Panel.dmg
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [scripts, windows-test, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: TMX-Control-Panel
+      - run: sha256sum TMX-Control-Panel.dmg > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --generate-notes TMX-Control-Panel.dmg SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
