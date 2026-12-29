@@ -1,4 +1,5 @@
 import SceneKit
+import simd
 import SwiftUI
 
 /// The TMX in three dimensions, traced from a photo in which the rim is 1000 wide and its axis is at 500, 498.
@@ -229,7 +230,7 @@ final class WheelModel {
     }
 
     private func makePods() {
-        let shell = brushedMetal(0.62)
+        let shell = brushedMetal(0.8)
         let upper: [(Double, Double)] = [(236, 440), (224, 414), (219.5, 390), (224, 370), (236, 356), (252, 348), (268, 347), (287, 352), (301, 351), (315, 345), (330, 341), (346, 343), (361, 351), (373, 364),
                                          (388, 377), (388, 440)]
         let lower: [(Double, Double)] = [(244, 552), (238.5, 598), (241, 617), (250, 631), (265, 641), (281, 644.5), (297, 641), (311, 636), (326, 637.5), (343, 642.5), (365, 643.5), (388, 636), (414, 624), (414, 552)]
@@ -240,24 +241,23 @@ final class WheelModel {
         }
         let white = NSColor(white: 0.93, alpha: 1)
         let colors: [(id: Int, name: String, x: Double, y: Double, color: NSColor)] = [
-            (9, "Y", 260, 391, NSColor(srgbRed: 1.0, green: 0.76, blue: 0.05, alpha: 1)), (2, "X", 335, 386, NSColor(srgbRed: 0.20, green: 0.62, blue: 0.95, alpha: 1)),
-            (4, "A", 670, 387, NSColor(srgbRed: 0.04, green: 0.62, blue: 0.29, alpha: 1)), (8, "B", 741, 393, NSColor(srgbRed: 0.86, green: 0.05, blue: 0.08, alpha: 1)),
+            (9, "Y", 260, 391, NSColor(srgbRed: 0.90, green: 0.74, blue: 0.22, alpha: 1)), (2, "X", 335, 386, NSColor(srgbRed: 0.42, green: 0.68, blue: 0.86, alpha: 1)),
+            (4, "A", 670, 387, NSColor(srgbRed: 0.22, green: 0.68, blue: 0.42, alpha: 1)), (8, "B", 741, 393, NSColor(srgbRed: 0.76, green: 0.13, blue: 0.14, alpha: 1)),
         ]
         for b in colors {
-            collar(b.x, b.y)
+            seat(b.x, b.y)
             let plastic = material(0, roughness: 0.27)
             plastic.diffuse.contents = b.color
-            plastic.clearCoat.contents = 0.6
-            add(cap(b.x, b.y, 18.5, plastic), b.id, plastic, b.color)
-            turning.addChildNode(label(b.name, size: 19, weight: .bold, white, b.x, b.y - 34, z: 3.6))
+            plastic.clearCoat.contents = 0.35
+            add(cap(b.x, b.y, plastic), b.id, plastic, b.color)
+            turning.addChildNode(label(b.name, size: 16, weight: .bold, white, b.x, b.y - 33, z: 3.6))
         }
         for (x, y) in [(278.0, 604.0), (357, 605), (642, 607), (719, 607)] {
-            collar(x, y)
-            turning.addChildNode(disc(x, y, 18.5, from: 0, to: 15, chamfer: 6, dark(1, roughness: 0.16)))
-            turning.addChildNode(disc(x, y, 11.5, from: 10, to: 16, chamfer: 1, dark(0.5, roughness: 0.3)))
+            seat(x, y)
+            turning.addChildNode(cap(x, y, material(0.085, roughness: 0.2, metalness: 0.75), top: dark(0.95, roughness: 0.42)))
         }
-        turning.addChildNode(label("LB", size: 18, weight: .bold, white, 323, 627, z: 3.6))
-        turning.addChildNode(label("RB", size: 18, weight: .bold, white, 676, 629, z: 3.6))
+        turning.addChildNode(label("LB", size: 16, weight: .bold, white, 323, 627, z: 3.6))
+        turning.addChildNode(label("RB", size: 16, weight: .bold, white, 676, 629, z: 3.6))
     }
 
     /// The part that stands on the table and does not turn. It is further away, so it has to be larger to look as in the photo.
@@ -329,25 +329,59 @@ final class WheelModel {
         turning.addChildNode(node)
     }
 
-    private func collar(_ x: Double, _ y: Double) {
-        let shape = SCNTorus(ringRadius: 23, pipeRadius: 4.5)
-        shape.materials = [material(0.018, roughness: 0.22)]
-        turning.addChildNode(place(shape, x, y, 3, lying: true))
-        turning.addChildNode(disc(x, y, 23, from: 0, to: 3.5, chamfer: 0, material(0.006, roughness: 0.6)))
+    /// The seat of a button: a low ring that rises towards it, with a thin dark gap in between.
+    private func seat(_ x: Double, _ y: Double) {
+        let area = CGSize(width: 76, height: 76)
+        turning.addChildNode(sheet(picture(area) { _ in
+            let shade = NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0.75), 0), (NSColor(white: 0, alpha: 0.6), 0.62), (NSColor(white: 0, alpha: 0), 1))!
+            shade.draw(fromCenter: CGPoint(x: 38, y: 36), radius: 0, toCenter: CGPoint(x: 38, y: 36), radius: 36, options: [])
+        }, area, x, y, z: 3.3))
+        turning.addChildNode(turned([(25.2, 2.8, 0), (23.6, 3.6, 1.2), (20.2, 5.9, 0.7), (19, 5.9, 0.3), (18.9, 1, 0)], x, y, material(0.007, roughness: 0.26)))
+        turning.addChildNode(disc(x, y, 20, from: 0, to: 3.4, chamfer: 0, dark(0)))
     }
 
-    /// A button with a slightly domed top.
-    private func cap(_ x: Double, _ y: Double, _ radius: Double, _ material: SCNMaterial) -> SCNNode {
-        let node = SCNNode()
-        node.addChildNode(disc(500, 498, radius, from: 0, to: 14, chamfer: 3.5, material))
-        let dome = SCNSphere(radius: radius * 0.93)
-        dome.segmentCount = 64
-        dome.materials = [material]
-        let top = SCNNode(geometry: dome)
-        (top.scale, top.position) = (SCNVector3(1, 1, 0.2), SCNVector3(0, 0, 12.6))
-        node.addChildNode(top)
-        node.position = SCNVector3(x - 500, 498 - y, 0)
+    /// A button that stands well above its seat: sloped sides that catch the light, around a flat top.
+    private func cap(_ x: Double, _ y: Double, _ sides: SCNMaterial, top: SCNMaterial? = nil) -> SCNNode {
+        let node = turned([(18, 0, 0), (18, 11.6, 0.9), (16.8, 12.9, 0.9), (11.6, 15.9, 0.9), (10.6, 16, 0)], x, y, sides)
+        node.addChildNode(turned([(10.8, 16, 0), (5, 16.15, 2), (0, 16.15, 0)], 500, 498, top ?? sides))
         return node
+    }
+
+    /// Something round, turned on a lathe: its outline from the outside in, as radius, height and how far each corner is rounded.
+    private func turned(_ outline: [(r: Double, z: Double, round: Double)], _ x: Double, _ y: Double, _ material: SCNMaterial) -> SCNNode {
+        var points: [(place: SIMD2<Double>, normal: SIMD2<Double>)] = []
+        func add(_ place: SIMD2<Double>, along: SIMD2<Double>) { points.append((place, simd_normalize(SIMD2(along.y, -along.x)))) }
+        let corners = outline.map { SIMD2($0.r, $0.z) }
+        for i in corners.indices {
+            let here = corners[i]
+            guard i > 0, i < corners.count - 1 else {
+                add(here, along: i == 0 ? corners[1] - here : here - corners[i - 1])
+                continue
+            }
+            let before = simd_normalize(here - corners[i - 1]), after = simd_normalize(corners[i + 1] - here)
+            let from = here - before * outline[i].round, to = here + after * outline[i].round
+            for step in 0...8 {
+                let t = Double(step) / 8
+                add(from * (1 - t) * (1 - t) + here * 2 * t * (1 - t) + to * t * t, along: before * (1 - t) + after * t)
+            }
+        }
+        let around = 96, row = around + 1
+        var places: [SCNVector3] = [], normals: [SCNVector3] = [], triangles: [UInt32] = []
+        for (j, p) in points.enumerated() {
+            for a in 0...around {
+                let angle = Double(a) / Double(around) * 2 * .pi, (c, s) = (cos(angle), sin(angle))
+                places.append(SCNVector3(p.place.x * c, p.place.x * s, p.place.y))
+                normals.append(SCNVector3(p.normal.x * c, p.normal.x * s, p.normal.y))
+                if j > 0, a > 0 {
+                    let (low, high) = ((j - 1) * row + a, j * row + a)
+                    triangles += [low - 1, low, high, low - 1, high, high - 1].map(UInt32.init)
+                }
+            }
+        }
+        let shape = SCNGeometry(sources: [SCNGeometrySource(vertices: places), SCNGeometrySource(normals: normals)],
+                                elements: [SCNGeometryElement(indices: triangles, primitiveType: .triangles)])
+        shape.materials = [material]
+        return place(shape, x, y, 0)
     }
 
     private func material(_ gray: Double, roughness: Double, metalness: Double = 0) -> SCNMaterial {
