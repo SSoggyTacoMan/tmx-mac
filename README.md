@@ -38,7 +38,7 @@ No kernel extension, no SIP changes, no admin password.
 - **A setup assistant** for the first start, one step at a time.
 - **Calibration** of the centre, the pedals and the buttons. It works in this app, in keyboard mode, and in ETS2 and ATS. Other games have their own.
 - **A live 3D view** of the wheel and its pedals, and tests for the motor. Light and reflections follow your pointer.
-- **A menu bar item** to change strength and rotation without leaving the game.
+- **A menu bar panel** with a live wheel. Pause the forces, change strength and rotation, or start a game without leaving what you're doing.
 
 <div align="center">
 <picture>
@@ -51,7 +51,10 @@ No kernel extension, no SIP changes, no admin password.
 <img src="docs/pictures/setup.jpg" width="435" alt="The first page of the setup assistant">
 <img src="docs/pictures/calibration.jpg" width="435" alt="Calibration, asking for the accelerator, which is lit in blue on the 3D pedals">
 <br><br>
-<img src="docs/pictures/menu-bar.png" width="290" alt="The menu bar panel, with strength and rotation">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/menu-bar-dark.png">
+  <img src="docs/pictures/menu-bar.png" width="320" alt="The menu bar panel: the wheel, the game, switches for forces and keyboard mode, strength and rotation">
+</picture>
 </div>
 
 ## Games
@@ -117,7 +120,9 @@ The T150 speaks the same language as the TMX, so this app supports it too, up to
 - [crossover-wheel](https://github.com/renaudallard/crossover-wheel) measured the wake-up command, the reports and the forces on a real T150, on a Mac.
 - Its wake-up command is only sent after the wheel has answered that it is a T150.
 - Set the switch on the wheel's base to **PS3**.
-- The app draws a TMX, and shows most buttons by their number.
+- The button names come from the official manual, and the 3D model was traced from Thrustmaster's product photo. Its pedals are the same as the TMX's.
+
+<img src="docs/pictures/wheel-t150.jpg" width="880" alt="The app's main window with a Thrustmaster T150, with its blue grips and PlayStation buttons">
 
 If you have one, please [tell us how it goes](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=problem.yml).
 
@@ -183,6 +188,6 @@ Force feedback for Windows games is [crossover-wheel](https://github.com/renauda
 
 The wheel's commands were worked out from the work of others, mainly crossover-wheel, [TMX-driver](https://github.com/emtek995/TMX-driver), [hid-tmx](https://github.com/PhrolovaMoe/hid-tmx) and [t150_driver](https://github.com/scarburato/t150_driver). [All sources](docs/research.md#8-sources).
 
-Everything outside `third_party/` is under the [MIT licence](LICENSE). The SCS SDK headers are © SCS Software, under [their own licence](third_party/scs_sdk_1_17/sdk_license.txt). Game covers belong to their owners. The 3D wheel was modelled for this app. The names and logos on it belong to Thrustmaster and Microsoft.
+Everything outside `third_party/` is under the [MIT licence](LICENSE). The SCS SDK headers are © SCS Software, under [their own licence](third_party/scs_sdk_1_17/sdk_license.txt). Game covers belong to their owners. The 3D wheel was modelled for this app. The names and logos on it belong to Thrustmaster, Microsoft and Sony.
 
 Not affiliated with Thrustmaster, Microsoft, SCS Software or Valve.

@@ -33,7 +33,7 @@ struct ControlPanel: App {
         MenuBarExtra(isInserted: menuBar) {
             MenuBarPanel(model: model)
         } label: {
-            Image(systemName: model.mode == .joystick ? "steeringwheel" : "steeringwheel.slash").accessibilityLabel("TMX wheel")
+            Image(systemName: model.menuSymbol).accessibilityLabel("Wheel: \(model.statusTitle)")
         }
         .menuBarExtraStyle(.window)
     }

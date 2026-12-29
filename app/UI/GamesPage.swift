@@ -194,7 +194,7 @@ struct GamePage: View {
 
     private func control(_ keys: Bool) -> some View {
         Section {
-            Picker("Use the wheel as", selection: Binding(get: { keys }, set: { model.state.modes[game.id] = $0 == (game.route == .keys) ? nil : $0 })) {
+            Picker("Use the wheel as", selection: Binding(get: { keys }, set: { model.useKeys($0, for: game) })) {
                 Text("Steering Wheel").tag(false)
                 Text("Keyboard").tag(true)
             }

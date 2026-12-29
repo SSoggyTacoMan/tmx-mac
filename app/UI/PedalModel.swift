@@ -2,7 +2,7 @@ import SceneKit
 import simd
 import SwiftUI
 
-/// The TMX's two pedals, measured from a photo: the camera was worked out first, then everything else in millimetres.
+/// The two pedals that come with both the TMX and the T150, measured from a photo: the camera was worked out first, then everything else in millimetres.
 /// X to the right, Y up, Z towards the driver.
 final class PedalModel: ModelKit {
     enum Part { case both, brake, gas }

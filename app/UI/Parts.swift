@@ -85,6 +85,14 @@ extension Model {
         }
     }
 
+    var menuSymbol: String {
+        switch mode {
+        case .joystick: return "steeringwheel"
+        case .powerOn, .switching: return "steeringwheel.exclamationmark"
+        case .missing: return "steeringwheel.slash"
+        }
+    }
+
     var statusDetail: String {
         switch mode {
         case .joystick where keysAreOn && !keyboardAllowed: return "Keyboard mode needs your permission."

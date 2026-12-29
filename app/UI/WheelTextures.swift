@@ -6,7 +6,7 @@ enum WheelTextures {
     struct Leather { let color, roughness, normal: CGImage }
 
     /// Covers the whole wheel as seen from the front, 1032 units across.
-    static func leather(size: Int = 2048) -> Leather {
+    static func leather(size: Int = 2048, grips: SIMD3<Float>? = nil) -> Leather {
         let unit = 1032 / Float(size)
         func place(_ i: Int) -> (Float, Float) { ((Float(i % size) + 0.5) * unit - 516, 516 - (Float(i / size) + 0.5) * unit) }
 
@@ -17,8 +17,11 @@ enum WheelTextures {
         }
         let color = image(size) { i in
             let (x, y) = place(i), grip = WheelShape.grip(x, y)
-            let light = (0.095 + 0.075 * grip) * (1 - 0.40 * dimple(x, y) * grip) * (1 - 0.85 * seam(x, y))
-            return SIMD3(repeating: light)
+            let light = (1 - 0.40 * dimple(x, y) * grip) * (1 - 0.85 * seam(x, y))
+            guard let grips else { return SIMD3(repeating: (0.095 + 0.075 * grip) * light) }
+            // Coloured leather ends exactly at the seam. A soft transition would look dirty.
+            let e = WheelShape.elevation(x, y), isGrip = e > WheelShape.seams.lower && e < WheelShape.seams.upper
+            return (isGrip ? grips : SIMD3(repeating: 0.095)) * light
         }
         let roughness = image(size) { i in
             let (x, y) = place(i)
