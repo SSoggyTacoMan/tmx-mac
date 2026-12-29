@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /*
- * Access to the TMX in HID mode (044F:B67F) through IOKit. Always opened
+ * Access to a TMX (044F:B67F) or T150 (044F:B677) in HID mode through IOKit. Always opened
  * shared, never seized, so ETS2 keeps reading the wheel. Needs no root.
  */
 
@@ -31,6 +31,9 @@ typedef void (*tmx_hid_report)(void *ctx, const uint8_t *report, size_t len);
 
 /* Delivers input reports while the current thread runs its run loop. NULL ends it. */
 void tmx_hid_listen(struct tmx_hid *h, tmx_hid_report cb, void *ctx);
+
+/* How far this wheel can turn, lock to lock: 900 degrees for a TMX, 1080 for a T150. */
+int tmx_hid_rotation_max(const struct tmx_hid *h);
 
 bool tmx_hid_gone(const struct tmx_hid *h); /* only updated while listening */
 

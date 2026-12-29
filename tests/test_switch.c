@@ -8,7 +8,8 @@ struct fake {
     struct tmx_device dev[4];
     int count;
     bool list_error;
-    bool steam;
+    bool steam, t150;
+    int asked;
     enum tmx_send_result send_result;
     uint16_t next_pid[TMX_STEP_COUNT]; /* mode after each step, 0 = never comes back */
     unsigned gone_ms;                  /* time off the bus after a step */
@@ -63,6 +64,15 @@ static enum tmx_send_result fake_send(void *ctx, const struct tmx_device *dev, e
     return f->send_result;
 }
 
+static bool fake_is_t150(void *ctx, const struct tmx_device *dev)
+{
+    struct fake *f = ctx;
+
+    CHECK(dev->pid == TMX_PID_INTERMEDIATE); /* nobody else is asked */
+    f->asked++;
+    return f->t150;
+}
+
 static bool fake_steam(void *ctx)
 {
     struct fake *f = ctx;
@@ -94,7 +104,7 @@ static struct fake wheel(uint16_t pid)
         .dev = {{.entry_id = 100, .location = 0x140000, .pid = pid}},
         .count = 1,
         .send_result = TMX_SEND_LEFT_BUS,
-        .next_pid = {TMX_PID_INTERMEDIATE, TMX_PID_NATIVE},
+        .next_pid = {TMX_PID_INTERMEDIATE, TMX_PID_NATIVE, T150_PID_NATIVE},
         .gone_ms = 700,
     };
 }
@@ -106,7 +116,7 @@ static int run(struct fake *f, const char *a, const char *b, const char *c)
     char *argv[] = {"tmx-switch", (char *)a, (char *)b, (char *)c, NULL};
     int argc = 1;
     size_t size;
-    const struct tmx_io io = {f, fake_list, fake_send, fake_steam, fake_sleep, fake_interrupted};
+    const struct tmx_io io = {f, fake_list, fake_send, fake_is_t150, fake_steam, fake_sleep, fake_interrupted};
 
     while (argv[argc])
         argc++;
@@ -120,14 +130,14 @@ static int run(struct fake *f, const char *a, const char *b, const char *c)
 
 static void test_request_bytes(void)
 {
-    static const uint8_t expected[2][8] = {{0x41, 0x53, 1, 0, 0, 0, 0, 0}, {0x41, 0x53, 7, 0, 0, 0, 0, 0}};
+    static const uint8_t expected[3][8] = {{0x41, 0x53, 1, 0, 0, 0, 0, 0}, {0x41, 0x53, 7, 0, 0, 0, 0, 0}, {0x41, 0x53, 6, 0, 0, 0, 0, 0}};
 
-    CHECK(TMX_STEP_COUNT == 2);
+    CHECK(TMX_STEP_COUNT == 3);
     for (int s = 0; s < TMX_STEP_COUNT; s++) {
         struct tmx_setup f = tmx_setup_fields((enum tmx_step)s);
 
         CHECK(!memcmp(tmx_requests[s].setup, expected[s], 8));
-        CHECK(f.type == 0x41 && f.request == 83 && f.value == (s ? 7 : 1) && f.index == 0 && f.length == 0);
+        CHECK(f.type == 0x41 && f.request == 83 && f.value == expected[s][2] && f.index == 0 && f.length == 0);
     }
 }
 
@@ -320,6 +330,43 @@ static void test_watch(void)
     CHECK(f.sends == 0);
 }
 
+static void test_t150(void)
+{
+    struct fake f = wheel(TMX_PID_INTERMEDIATE);
+
+    f.t150 = true;
+    CHECK(run(&f, NULL, NULL, NULL) == TMX_EXIT_OK && f.sends == 0); /* dry run */
+    CHECK_CONTAINS(output, "41 53 06 00 00 00 00 00");
+    CHECK_CONTAINS(output, "Ready to switch.");
+    CHECK(run(&f, "--confirm", NULL, NULL) == TMX_EXIT_OK);
+    CHECK(f.sends == 1 && f.sent[0] == T150_STEP && f.dev[0].pid == T150_PID_NATIVE);
+    CHECK(run(&f, "--confirm", NULL, NULL) == TMX_EXIT_OK && f.sends == 1); /* done already */
+
+    f = wheel(TMX_PID_INTERMEDIATE); /* the TMX's value must never get to a T150 */
+    f.t150 = true;
+    CHECK(run(&f, "--confirm", "--step", "2") == TMX_EXIT_REFUSED && f.sends == 0);
+
+    f = wheel(TMX_PID_INTERMEDIATE);
+    f.t150 = f.steam = true;
+    CHECK(run(&f, "--confirm", NULL, NULL) == TMX_EXIT_REFUSED && f.sends == 0);
+
+    f = wheel(TMX_PID_INTERMEDIATE);
+    f.t150 = true;
+    f.interrupt_at = 60000;
+    run(&f, "--watch", "--confirm", NULL);
+    CHECK(f.sends == 1 && f.sent[0] == T150_STEP && f.sent_at[0] >= 9000);
+
+    f = wheel(TMX_PID_INTERMEDIATE); /* some other wheel is asked once and left alone */
+    f.interrupt_at = 60000;
+    run(&f, "--watch", "--confirm", NULL);
+    CHECK(f.sends == 0 && f.asked == 1);
+
+    f = wheel(TMX_PID_GIP); /* a TMX is not asked while it passes through B65D, except before step 2 */
+    f.interrupt_at = 60000;
+    run(&f, "--watch", "--confirm", NULL);
+    CHECK(f.sends == 2 && f.asked == 1);
+}
+
 static void test_interrupts(void)
 {
     struct fake f = wheel(TMX_PID_GIP);
@@ -348,6 +395,7 @@ int main(void)
     test_refusals();
     test_failures_stop_at_once();
     test_return_port_and_delay();
+    test_t150();
     test_interrupts();
     test_watch();
     free(output);

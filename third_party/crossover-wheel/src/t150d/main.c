@@ -97,8 +97,9 @@ wake_loop(void)
  * and nowhere else. The logging backend has no bus and logs the first.
  */
 static const struct t150_wheel *const wheels[] = {
-	/* tmx-mac: only the wheel this build is for, the others need upstream. */
+	/* tmx-mac: only the wheels this build is for, the others need upstream. */
 	&t150_wheel_tmx,
+	&t150_wheel_t150,
 };
 #define NWHEELS		(sizeof(wheels) / sizeof(wheels[0]))
 

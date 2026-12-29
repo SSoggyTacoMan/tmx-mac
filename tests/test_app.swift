@@ -102,7 +102,7 @@ func testState() throws {
     var w = WindowsForces()
     equal(w.text(for: Feel()), "# Written by TMX Control Panel\n-r 900\n-s 5000\n-F 10000,10000,10000,10000\n")
     (w.motor, w.periodic) = (100, 25)
-    equal(w.text(for: Feel(rotation: 5000, strength: 250)), "# Written by TMX Control Panel\n-r 900\n-s 10000\n-F 10000,2500,10000,10000\n")
+    equal(w.text(for: Feel(rotation: 5000, strength: 250)), "# Written by TMX Control Panel\n-r 1080\n-s 10000\n-F 10000,2500,10000,10000\n")
 }
 
 func testPresets() {
@@ -248,6 +248,33 @@ func testCalibration() throws {
     equal(try JSONDecoder().decode(Calibration.self, from: JSONEncoder().encode(c.result)), c.result)
 }
 
+func testT150() throws {
+    var old = Calibration()
+    old.kind = .t150
+    var wheel = FakeWheel(), c = Calibrator(old: old, rotation: 1080)
+    c.setCentre(wheel.raw)
+    c.skip()
+    wheel.press(\.gas, down: 0, &c); wheel.wait(1, &c)
+    wheel.press(\.brake, down: 0, &c); wheel.wait(1, &c)
+    equal(c.step, .finished) // it is not asked for buttons of a TMX
+    equal(c.stepCount, 4)
+    equal(Controls.name(4, old), "Button 5")
+    equal(Controls.name(12, old), "PS")
+    equal(Controls.name(0, old), "Left Paddle")
+    equal(Controls.name(13, old), "D-pad Up")
+    equal(Set(Controls.known(old) + Controls.unknown(old)).count, 17)
+    // A calibration from before there was a choice stays valid.
+    equal(try JSONDecoder().decode(Calibration.self, from: Data(#"{"centre":3,"gas":{"released":1000,"pressed":9},"brake":{"released":1023,"pressed":0},"buttons":{"view":7}}"#.utf8)).centre, 3)
+}
+
+@MainActor func testRotationLimit() {
+    let model = Model(live: false)
+    model.state.feel.rotation = 1080
+    equal(model.feel.rotation, 900) // a TMX cannot turn further
+    model.state.calibration.kind = .t150
+    equal(model.feel.rotation, 1080)
+}
+
 func testCalibrationDetours() {
     let old: Calibration = { var o = Calibration(); o.centre = 2; o.gas.pressed = 40; o.buttons = ["view": 7, "menu": 10]; return o }()
     var wheel = FakeWheel(), c = Calibrator(old: old, rotation: 540)
@@ -360,6 +387,10 @@ func testWheelShape() {
     equal(model.setup, .calibrate)
     model.calibrator = Calibrator(old: Calibration(), rotation: 900)
     model.calibrator?.skip()
+    model.goBackInSetup()
+    check(model.setup == .calibrate && model.calibrator?.step == .centre)
+    for _ in 0..<5 { model.skipCalibrationStep() } // the buttons count as one
+    equal(model.calibrator?.step, .finished)
     model.saveCalibration()
     check(model.calibrator == nil && model.state.calibration.date != nil)
 }
@@ -399,6 +430,8 @@ func testWheelShape() {
         testKeyPlanner()
         try testCalibration()
         testCalibrationDetours()
+        try testT150()
+        testRotationLimit()
         testKeyboardDriver()
         testWheelShape()
         testSetup()

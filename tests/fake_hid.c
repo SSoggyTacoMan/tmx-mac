@@ -103,3 +103,9 @@ bool tmx_hid_write(void *h, const uint8_t *p, size_t len)
         fake_level = (int8_t)p[3];
     return true;
 }
+
+int tmx_hid_rotation_max(const struct tmx_hid *h)
+{
+    (void)h;
+    return 900;
+}

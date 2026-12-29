@@ -74,6 +74,7 @@ static struct tmx_hid *connect_wheel(struct tmx_wheel *wheel)
         return NULL;
     }
     tmx_wheel_init(wheel, tmx_hid_write, hid, TMX_FORCE_SIGN);
+    wheel->rotation_max = tmx_hid_rotation_max(hid);
     if (!tmx_wheel_start(wheel, now(), TMX_GAIN_MAX)) {
         disconnect_wheel(hid);
         return NULL;

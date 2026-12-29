@@ -105,8 +105,8 @@ t150_range(struct t150_wire *out, size_t max, unsigned int degrees)
 const struct t150_wheel t150_wheel_t150 = {
 	.vid		= T150_VID,
 	.pid		= T150_PID_FIRMWARE,
-	.boot_pid	= T150_PID_BOOT,
-	.boot_switch	= T150_SWITCH_VALUE,
+	.boot_pid	= 0,		/* tmx-mac: tmx-switch does this, see below */
+	.boot_switch	= 0,
 	.range_min	= T150_RANGE_MIN,
 	.range_max	= T150_RANGE_MAX,
 	.scrub		= t150_scrub,

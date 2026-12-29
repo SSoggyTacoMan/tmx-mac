@@ -1,16 +1,5 @@
 import SwiftUI
 
-extension View {
-    /// For controls that float above content. Standard buttons and bars get their glass from the system.
-    @ViewBuilder func floatingGlass() -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26, *) { glassEffect(.regular, in: .capsule) } else { background(.regularMaterial, in: Capsule()) }
-        #else
-        background(.regularMaterial, in: Capsule())
-        #endif
-    }
-}
-
 /// A slider in a form, with its value at the end.
 struct SliderRow: View {
     let title: String
@@ -34,9 +23,10 @@ struct SliderRow: View {
 
 struct FeelRows: View {
     @Binding var feel: Feel
+    let kind: WheelKind
 
     var body: some View {
-        SliderRow("Rotation", value: Binding(get: { Double(feel.rotation) }, set: { feel.rotation = Int(($0 / 10).rounded()) * 10 }), in: 270...900, unit: "°")
+        SliderRow("Rotation", value: Binding(get: { Double(feel.rotation) }, set: { feel.rotation = Int(($0 / 10).rounded()) * 10 }), in: 270...Double(kind.furthest), unit: "°")
         SliderRow("Strength", value: $feel.strength)
     }
 }

@@ -29,8 +29,11 @@ struct WheelInput: Equatable {
 enum WheelMode {
     case missing, powerOn, switching, joystick
 
+    /// Which wheel is ready to use, if one is.
+    static func kind() -> WheelKind? { isAttached(0xb67f) ? .tmx : isAttached(0xb677) ? .t150 : nil }
+
     static func current() -> WheelMode {
-        if isAttached(0xb67f) { return .joystick }
+        if kind() != nil { return .joystick }
         if isAttached(0xb67e) { return .powerOn }
         return isAttached(0xb65d) ? .switching : .missing
     }

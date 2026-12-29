@@ -42,7 +42,8 @@ static bool read_device(io_service_t s, struct tmx_device *d)
 
     memset(d, 0, sizeof *d);
     if (!registry_number(s, CFSTR("idVendor"), &vendor) || !registry_number(s, CFSTR("idProduct"), &pid) ||
-        vendor != TMX_VENDOR || (pid != TMX_PID_GIP && pid != TMX_PID_INTERMEDIATE && pid != TMX_PID_NATIVE) ||
+        vendor != TMX_VENDOR || (pid != TMX_PID_GIP && pid != TMX_PID_INTERMEDIATE && pid != TMX_PID_NATIVE &&
+         pid != T150_PID_NATIVE) ||
         !registry_number(s, CFSTR("locationID"), &d->location) ||
         IORegistryEntryGetRegistryEntryID(s, &d->entry_id) != KERN_SUCCESS)
         return false;
@@ -147,6 +148,35 @@ static enum tmx_send_result usb_send(void *ctx, const struct tmx_device *want, e
     return result;
 }
 
+/*
+ * The model query of Linux's hid-thrustmaster: a T150 answers with attachment 6 and model 3. crossover-wheel measured
+ * it on a real one from an ordinary user's program on macOS. It only reads.
+ */
+static bool is_t150(void *ctx, const struct tmx_device *want)
+{
+    uint8_t answer[16] = {0};
+    IOUSBDevRequestTO req = {
+        .bmRequestType = 0xc1,
+        .bRequest = 73,
+        .wLength = sizeof answer,
+        .pData = answer,
+        .noDataTimeout = 1000,
+        .completionTimeout = 1000,
+    };
+    io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(want->entry_id));
+    IOUSBDeviceInterface182 **dev = s ? device_interface(s) : NULL;
+    bool ok = false;
+
+    (void)ctx;
+    if (dev) {
+        ok = (*dev)->DeviceRequestTO(dev, &req) == kIOReturnSuccess && req.wLenDone >= 8 && answer[6] == 6 && answer[7] == 3;
+        (*dev)->Release(dev);
+    }
+    if (s)
+        IOObjectRelease(s);
+    return ok;
+}
+
 /* Counts as running if we cannot tell. */
 static bool steam_running(void *ctx)
 {
@@ -177,7 +207,7 @@ static bool interrupted(void *ctx)
 
 int main(int argc, char **argv)
 {
-    const struct tmx_io io = {NULL, usb_list, usb_send, steam_running, sleep_ms, interrupted};
+    const struct tmx_io io = {NULL, usb_list, usb_send, is_t150, steam_running, sleep_ms, interrupted};
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGINT, on_signal);

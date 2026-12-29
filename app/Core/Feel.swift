@@ -44,7 +44,7 @@ struct WindowsForces: Equatable, Codable {
     /// The service's own format: its command line options, one per line.
     func text(for feel: Feel) -> String {
         let n = { (percent: Double) in String(Int((min(max(percent, 0), 100) * 100).rounded())) }
-        return "# Written by TMX Control Panel\n-r \(min(max(feel.rotation, 270), 900))\n-s \(n(feel.strength * motor / 100))\n"
+        return "# Written by TMX Control Panel\n-r \(min(max(feel.rotation, 270), 1080))\n-s \(n(feel.strength * motor / 100))\n"
             + "-F \(n(constant)),\(n(periodic)),\(n(spring)),\(n(damper))\n"
     }
 }

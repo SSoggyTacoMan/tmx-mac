@@ -6,7 +6,7 @@ struct ForcesPage: View {
     var body: some View {
         Form {
             Section {
-                FeelRows(feel: $model.state.feel)
+                FeelRows(feel: $model.state.feel, kind: model.kind)
             } header: {
                 Text("All Games")
             } footer: {
@@ -53,6 +53,8 @@ struct ForcesPage: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background { Backdrop() }
         .navigationTitle("Force Feedback")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Reset") { model.resetForces() }.help("Go back to the original forces") } }
     }
@@ -92,6 +94,8 @@ struct ButtonsPage: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background { Backdrop() }
         .navigationTitle("Buttons")
         .toolbar {
             ToolbarItem(placement: .principal) {

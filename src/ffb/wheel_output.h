@@ -24,7 +24,7 @@ extern "C" {
 #define TMX_FORCE_SIGN (-1)
 
 bool wheel_output_start(void);
-/* Lock to lock, 270 to 900. Takes effect at once. 900 until set. */
+/* Lock to lock, 270 to 900, or 1080 on a T150. Takes effect at once. 900 until set. */
 void wheel_output_set_rotation(int degrees);
 
 void wheel_output_submit(struct ffb_command c); /* expires after FFB_STALE_AFTER_S */

@@ -37,7 +37,7 @@ No kernel extension, no SIP changes, no admin password.
 - **Centring for games without force feedback,** so the wheel doesn't feel dead.
 - **A setup assistant** for the first start, one step at a time.
 - **Calibration** of the centre, the pedals and the buttons. It works in this app, in keyboard mode, and in ETS2 and ATS. Other games have their own.
-- **A live 3D view** of the wheel, with its pedals and buttons, and tests for the motor.
+- **A live 3D view** of the wheel and its pedals, and tests for the motor. Light and reflections follow your pointer.
 - **A menu bar item** to change strength and rotation without leaving the game.
 
 <div align="center">
@@ -49,7 +49,7 @@ No kernel extension, no SIP changes, no admin password.
 <img src="docs/pictures/game-windows.jpg" width="435" alt="The page of a Windows game, in dark mode">
 <img src="docs/pictures/forces.jpg" width="435" alt="Force feedback settings">
 <img src="docs/pictures/setup.jpg" width="435" alt="The first page of the setup assistant">
-<img src="docs/pictures/calibration.jpg" width="435" alt="Calibration, asking for a button that is lit in blue on the 3D wheel">
+<img src="docs/pictures/calibration.jpg" width="435" alt="Calibration, asking for the accelerator, which is lit in blue on the 3D pedals">
 <br><br>
 <img src="docs/pictures/menu-bar.png" width="290" alt="The menu bar panel, with strength and rotation">
 </div>
@@ -110,6 +110,17 @@ cd tmx-mac
 
 Still stuck? Open **Settings > About**, click **Copy Report**, and [open an issue](https://github.com/SSoggyTacoMan/tmx-mac/issues/new/choose).
 
+## Thrustmaster T150
+
+The T150 speaks the same language as the TMX, so this app supports it too, up to 1080°. **Nobody has tried that yet**, because the author has no T150. What it's based on:
+
+- [crossover-wheel](https://github.com/renaudallard/crossover-wheel) measured the wake-up command, the reports and the forces on a real T150, on a Mac.
+- Its wake-up command is only sent after the wheel has answered that it is a T150.
+- Set the switch on the wheel's base to **PS3**.
+- The app draws a TMX, and shows most buttons by their number.
+
+If you have one, please [tell us how it goes](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=problem.yml).
+
 ## Safety
 
 The wheel has a real motor. Keep fingers, hair and children away from the spokes while it wakes up or is being tested.
@@ -133,6 +144,7 @@ You use this at your own risk.
 | Waking up by itself when plugged in | ⚠️ Not yet with the wheel |
 | The app: setup assistant, calibration, motor tests, centring, keyboard mode | ⚠️ Automatic tests only, not yet with the wheel |
 | Windows games | ⚠️ Automatic tests on Windows and in Wine. Not yet with a game or the wheel |
+| Thrustmaster T150 | ❌ Not tried. Automatic tests only |
 | Every other game | ❌ Not tried |
 
 ## How it works

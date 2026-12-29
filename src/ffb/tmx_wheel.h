@@ -32,6 +32,7 @@ enum {
     TMX_DAMPER_SATURATION = 100,
     TMX_ROTATION_MIN = 270,
     TMX_ROTATION_MAX = 900,
+    T150_ROTATION_MAX = 1080,
 };
 
 enum tmx_slot { TMX_SLOT_SPRING, TMX_SLOT_DAMPER, TMX_SLOT_FORCE, TMX_SLOT_COUNT };
@@ -43,6 +44,7 @@ struct tmx_wheel {
     tmx_write write;
     void *ctx;
     int force_sign; /* +1 or -1: which level sign turns the wheel right */
+    int rotation_max; /* a TMX's, until somebody knows better */
     bool active;
     double last_play;
     struct ffb_command sent;

@@ -97,6 +97,7 @@ final class Model: ObservableObject {
     private var loading = false
     private var appliedRotation = 0
     private var checkedBefore = false
+    private var halfWay = 0
 
     init(live: Bool = true) {
         self.live = live
@@ -135,7 +136,16 @@ final class Model: ObservableObject {
 
     private func checkSystem() {
         let running = NSWorkspace.shared.runningApplications
-        let newMode = WheelMode.current()
+        var newMode = WheelMode.current()
+        // A TMX is only passing through here. A T150 starts here, and stays until it is woken.
+        halfWay = newMode == .switching ? halfWay + 1 : 0
+        if halfWay > 3 { newMode = .powerOn }
+        if newMode == .joystick, let kind = WheelMode.kind(), kind != state.calibration.kind {
+            // What was learned about one wheel is wrong for the other.
+            let first = state.calibration.kind == nil
+            if !first { state.calibration = Calibration() }
+            state.calibration.kind = kind
+        }
         if newMode != mode {
             settling = newMode == .joystick && checkedBefore
             mode = newMode
@@ -245,7 +255,12 @@ final class Model: ObservableObject {
     // MARK: Settings
 
     /// What counts at this moment.
-    var feel: Feel { state.feel(for: active) }
+    var feel: Feel {
+        var feel = state.feel(for: active)
+        feel.rotation = min(feel.rotation, kind.furthest)
+        return feel
+    }
+    var kind: WheelKind { state.calibration.kind ?? .tmx }
     var keysAreOn: Bool { active.map(state.usesKeys) ?? false }
 
     private var file: URL { Self.support.appendingPathComponent("panel.json") }
@@ -412,6 +427,11 @@ final class Model: ObservableObject {
 
     func setCentre() { if let raw = reader.raw { calibrator?.setCentre(raw) } }
 
+    /// The buttons are one step, although they are asked for one by one.
+    func skipCalibrationStep() {
+        if calibrator?.step == .buttons { calibrator?.skipAllButtons() } else { calibrator?.skip() }
+    }
+
     func stopCalibration(because problem: String? = nil) {
         calibrator = nil
         calibrationProblem = problem
@@ -437,6 +457,11 @@ final class Model: ObservableObject {
     }
 
     func goBackInSetup() {
+        // Within the calibration, first through its own steps.
+        if setup == .calibrate, let step = calibrator?.step, step != .centre {
+            calibrator?.back()
+            return
+        }
         stopCalibration()
         (triedMotor, feltMotor) = (false, nil)
         setup = setup == .game && mode != .joystick ? .connect : setup?.previous ?? setup

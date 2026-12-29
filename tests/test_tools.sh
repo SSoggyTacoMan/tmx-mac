@@ -28,7 +28,10 @@ ok "force dry run is the default" prints "DRY RUN: nothing was sent." build/tmx-
 ok "force usage error" exits 2 build/tmx-ffb push
 ok "usage error" exits 2 build/tmx-switch --value 9
 
-ok "one USB write in the whole source" [ "$(grep -rnE '\)->(DeviceRequest|ControlRequest)' src tools | wc -l)" -eq 1 ]
+# Two USB requests: the write of tmx_requests, and the question whether a wheel is a T150, which only reads (0xc1).
+ok "one USB write in the whole source" [ "$(grep -rnE '\)->(DeviceRequest|ControlRequest)' src tools | wc -l)" -eq 2 ]
+is_t150() { sed -n '/^static bool is_t150/,/^}/p' src/init/main.c; }
+ok "the other USB request only reads" [ "$(is_t150 | grep -cE '\)->DeviceRequestTO|\.bmRequestType = 0xc1,|\.bRequest = 73,')" -eq 3 ]
 ok "one HID write in the whole source" [ "$(grep -rn "IOHIDDeviceSetReport" src tools | wc -l)" -eq 1 ]
 ok "no other way to write to a device" absent \
     'USBDeviceOpen|USBInterfaceOpen|WritePipe|IOHIDDeviceSetValue|SetConfiguration|ReEnumerate|libusb_' \

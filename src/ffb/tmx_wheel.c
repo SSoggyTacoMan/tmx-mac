@@ -33,7 +33,7 @@ static bool condition_in_limits(const uint8_t *p, float cap, int saturation)
 }
 
 /* 270 is 3FFF and 900 is D555 in Thrustmaster's driver; this gives both. */
-static int rotation_code(int degrees) { return degrees == 900 ? 0xd555 : degrees * 0xffff / 1080; }
+static int rotation_code(int degrees) { return degrees == 900 ? 0xd555 : (int)((long)degrees * 0xffff / 1080); }
 
 static bool same(const uint8_t *p, size_t len, const uint8_t *want, size_t want_len)
 {
@@ -56,7 +56,7 @@ bool tmx_packet_allowed(const uint8_t *p, size_t len)
         const int value = len == 4 ? p[2] | p[3] << 8 : -1;
 
         if (p[1] == 0x11)
-            return value >= rotation_code(TMX_ROTATION_MIN) && value <= rotation_code(TMX_ROTATION_MAX);
+            return value >= rotation_code(TMX_ROTATION_MIN) && value <= rotation_code(T150_ROTATION_MAX);
         return (p[1] == 0x03 || p[1] == 0x04) && value == 0;
     }
     case OP_GAIN:
@@ -91,6 +91,9 @@ bool tmx_packet_allowed(const uint8_t *p, size_t len)
 
 static bool put(struct tmx_wheel *w, const uint8_t *p, size_t len)
 {
+    /* The list allows what a T150 can do. A TMX turns less far. */
+    if (len == 4 && p[0] == OP_SETTING && p[1] == 0x11 && (p[2] | p[3] << 8) > rotation_code(w->rotation_max))
+        return false;
     return tmx_packet_allowed(p, len) && w->write(w->ctx, p, len);
 }
 
@@ -127,14 +130,14 @@ static bool play_all(struct tmx_wheel *w, double now)
 
 void tmx_wheel_init(struct tmx_wheel *w, tmx_write write, void *ctx, int force_sign)
 {
-    *w = (struct tmx_wheel){.write = write, .ctx = ctx, .force_sign = force_sign < 0 ? -1 : 1};
+    *w = (struct tmx_wheel){.write = write, .ctx = ctx, .force_sign = force_sign < 0 ? -1 : 1, .rotation_max = TMX_ROTATION_MAX};
 }
 
 bool tmx_wheel_release(struct tmx_wheel *w) { return PUT(w, OP_SETTING, 0x03, 0, 0); }
 
 bool tmx_wheel_rotation(struct tmx_wheel *w, int degrees)
 {
-    const int d = degrees < TMX_ROTATION_MIN ? TMX_ROTATION_MIN : degrees > TMX_ROTATION_MAX ? TMX_ROTATION_MAX : degrees;
+    const int d = degrees < TMX_ROTATION_MIN ? TMX_ROTATION_MIN : degrees > w->rotation_max ? w->rotation_max : degrees;
     const int code = rotation_code(d);
 
     return PUT(w, OP_SETTING, 0x11, (uint8_t)code, (uint8_t)(code >> 8));

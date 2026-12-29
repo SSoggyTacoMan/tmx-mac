@@ -3,7 +3,7 @@
 #include <IOKit/hid/IOHIDLib.h>
 #include <stdlib.h>
 
-enum { VENDOR = 0x044f, PID_HID_MODE = 0xb67f, WRITE_TIMEOUT_MS = 100 };
+enum { VENDOR = 0x044f, PID_TMX = 0xb67f, PID_T150 = 0xb677 };
 
 struct tmx_hid {
     IOHIDDeviceRef dev;
@@ -13,17 +13,26 @@ struct tmx_hid {
     bool gone;
 };
 
-static IOHIDDeviceRef find_wheel(void)
+static CFDictionaryRef matching(int pid)
 {
-    const int vendor = VENDOR, pid = PID_HID_MODE;
-    IOHIDManagerRef m = IOHIDManagerCreate(NULL, kIOHIDOptionsTypeNone);
+    const int vendor = VENDOR;
     CFNumberRef v = CFNumberCreate(NULL, kCFNumberIntType, &vendor), p = CFNumberCreate(NULL, kCFNumberIntType, &pid);
     const void *keys[] = {CFSTR(kIOHIDVendorIDKey), CFSTR(kIOHIDProductIDKey)}, *values[] = {v, p};
-    CFDictionaryRef match = CFDictionaryCreate(NULL, keys, values, 2, &kCFTypeDictionaryKeyCallBacks,
-                                               &kCFTypeDictionaryValueCallBacks);
+    CFDictionaryRef d = CFDictionaryCreate(NULL, keys, values, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+
+    CFRelease(v);
+    CFRelease(p);
+    return d;
+}
+
+static IOHIDDeviceRef find_wheel(void)
+{
+    IOHIDManagerRef m = IOHIDManagerCreate(NULL, kIOHIDOptionsTypeNone);
+    CFDictionaryRef wheels[] = {matching(PID_TMX), matching(PID_T150)};
+    CFArrayRef either = CFArrayCreate(NULL, (const void **)wheels, 2, &kCFTypeArrayCallBacks);
     IOHIDDeviceRef dev = NULL;
 
-    IOHIDManagerSetDeviceMatching(m, match);
+    IOHIDManagerSetDeviceMatchingMultiple(m, either);
     CFSetRef set = IOHIDManagerCopyDevices(m);
 
     if (set && CFSetGetCount(set) == 1) {
@@ -32,9 +41,9 @@ static IOHIDDeviceRef find_wheel(void)
     }
     if (set)
         CFRelease(set);
-    CFRelease(match);
-    CFRelease(v);
-    CFRelease(p);
+    CFRelease(either);
+    CFRelease(wheels[0]);
+    CFRelease(wheels[1]);
     CFRelease(m);
     return dev;
 }
@@ -112,3 +121,13 @@ void tmx_hid_listen(struct tmx_hid *h, tmx_hid_report cb, void *ctx)
 }
 
 bool tmx_hid_gone(const struct tmx_hid *h) { return h->gone; }
+
+int tmx_hid_rotation_max(const struct tmx_hid *h)
+{
+    CFTypeRef pid = IOHIDDeviceGetProperty(h->dev, CFSTR(kIOHIDProductIDKey));
+    int value = 0;
+
+    if (pid && CFGetTypeID(pid) == CFNumberGetTypeID())
+        CFNumberGetValue(pid, kCFNumberIntType, &value);
+    return value == PID_T150 ? 1080 : 900;
+}

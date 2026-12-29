@@ -3,9 +3,8 @@ import simd
 import SwiftUI
 
 /// The TMX in three dimensions, traced from a photo in which the rim is 1000 wide and its axis is at 500, 498.
-final class WheelModel {
-    let scene = SCNScene()
-    private let turning = SCNNode(), base = SCNNode()
+final class WheelModel: ModelKit {
+    private let turning = SCNNode(), base = SCNNode(), pad = SCNNode()
     private var controls: [Int: (node: SCNNode, rest: SCNVector3, travel: Double, glow: SCNMaterial, color: NSColor)] = [:]
     private var places: [ButtonPlace: (node: SCNNode, rest: SCNVector3, glow: SCNMaterial)] = [:]
     private var pressed = Set<Int>(), lit = Set<ButtonPlace>()
@@ -15,10 +14,7 @@ final class WheelModel {
 
     /// The maker's marks belong on a picture of the wheel, but not on the icon of an app that is not theirs.
     init(showsBase: Bool = true, showsMarks: Bool = true) {
-        scene.background.contents = NSColor.clear
-        scene.lightingEnvironment.contents = WheelTextures.studio()
-        scene.lightingEnvironment.intensity = 3.4
-        makeCameraAndLight()
+        super.init(origin: CGPoint(x: 500, y: 498), distance: 2760, angle: 21.5, size: 640)
         makeLeather()
         makePlate(showsMarks)
         makePaddles()
@@ -46,6 +42,9 @@ final class WheelModel {
             c.node.position.z = c.rest.z - (isDown ? c.travel : 0)
             c.glow.emission.contents = isDown ? c.color : NSColor.black
         }
+        // The d-pad is one piece, so it tips towards where it is pressed.
+        let tip = 0.06
+        pad.eulerAngles = SCNVector3((now.contains(13) ? -tip : 0) + (now.contains(15) ? tip : 0), (now.contains(14) ? tip : 0) + (now.contains(16) ? -tip : 0), 0)
         for (place, button) in places {
             button.node.position.z = button.rest.z - (down.contains(place) ? 5 : 0)
             button.glow.emission.contents = litNow.contains(place) ? NSColor(srgbRed: 0.10, green: 0.45, blue: 1, alpha: 1) : NSColor.black
@@ -55,32 +54,6 @@ final class WheelModel {
     }
 
     // MARK: Parts
-
-    private func makeCameraAndLight() {
-        let lens = SCNCamera(), camera = SCNNode()
-        lens.fieldOfView = 21.5
-        (lens.zNear, lens.zFar) = (1500, 3600)
-        camera.camera = lens
-        camera.position = SCNVector3(0, 0, 2760)
-        camera.name = "camera"
-        scene.rootNode.addChildNode(camera)
-
-        let key = SCNLight()
-        key.type = .directional
-        key.intensity = 900
-        key.castsShadow = true
-        key.shadowRadius = 9
-        key.shadowSampleCount = 16
-        key.shadowMapSize = CGSize(width: 2048, height: 2048)
-        key.shadowColor = NSColor(white: 0, alpha: 0.6)
-        key.orthographicScale = 640
-        (key.zNear, key.zFar) = (100, 3000)
-        let node = SCNNode()
-        node.light = key
-        node.position = SCNVector3(-480, 900, 1300)
-        node.look(at: SCNVector3Zero)
-        scene.rootNode.addChildNode(node)
-    }
 
     private func makeLeather() {
         let mesh = WheelShape.mesh(), maps = WheelTextures.leather()
@@ -161,23 +134,15 @@ final class WheelModel {
 
     private func makeBadge(_ showsMarks: Bool) {
         turning.addChildNode(disc(500, 498, 70, from: 10, to: 23, chamfer: 5, dark(0.5, roughness: 0.12)))
-        turning.addChildNode(disc(500, 498, 62, from: 20, to: 24.5, chamfer: 2, dark(0.35, roughness: 0.2)))
+        // A dome of clear plastic. What shines on it is the light of the scene, so it stays where it is while the wheel turns.
+        let gloss = dark(0.55, roughness: 0.09)
+        turning.addChildNode(turned([(64, 20, 0), (64, 23.4, 1.5), (59, 25.6, 3), (30, 28.6, 14), (0, 29.2, 0)], 500, 498, gloss))
+        guard showsMarks else { return }
         let area = CGSize(width: 140, height: 140)
-        let face = picture(area) { [self] _ in
-            // Light on the edge of the dome, above and below.
-            let center = CGPoint(x: 70, y: 70)
-            for (radius, from, to, width, light) in [(57.0, 52.0, 128.0, 3.0, 0.95), (60, 197, 343, 2.2, 0.9)] {
-                let arc = NSBezierPath()
-                arc.appendArc(withCenter: center, radius: radius, startAngle: from, endAngle: to)
-                (arc.lineWidth, arc.lineCapStyle) = (width, .round)
-                NSColor(white: light, alpha: 1).setStroke()
-                arc.stroke()
-            }
-            guard showsMarks else { return }
+        turning.addChildNode(sheet(picture(area) { [self] _ in
             NSColor.white.setFill()
             for shape in [Self.emblemT, Self.emblemM] { polygon(shape, x: 430, y: 428, height: 140).fill() }
-        }
-        turning.addChildNode(sheet(face, area, 500, 498, z: 25))
+        }, area, 500, 498, z: 29.6))
     }
 
     private static let emblemT: [(Double, Double)] = [(461.9, 476.1), (540.1, 476.1), (532.6, 489.6), (503.1, 489.6), (486, 518.6), (479.3, 506.9), (489, 489.6), (471.4, 489.6), (467.9, 486.7)]
@@ -187,47 +152,42 @@ final class WheelModel {
                                                   (282.6, 747.7), (277.6, 742.6), (272.6, 747.7), (257.9, 747.7), (268, 737.4), (257.4, 725.4), (257.4, 737.7), (246.4, 747.7), (246, 729.7), (232.4, 742.9),
                                                   (218.9, 729.7), (218.6, 747.7), (207.1, 737.7), (207.1, 728.1), (196.9, 728.1), (196.9, 747.7), (185.1, 747.7), (185.1, 728.1), (170, 728.1)]
 
-    /// The d-pad: a dark cross between four brushed quarters.
+    /// The d-pad: one disc in a dark gap. A smooth cross stands out from it, and the four corners in between are lower and brushed.
     private func makePad() {
-        let (x, y) = (355.0, 492.0)
-        turning.addChildNode(disc(x, y, 40, from: 11, to: 13.6, chamfer: 0.5, dark(0)))
-        let quarter = NSBezierPath()
-        quarter.move(to: CGPoint(x: 12, y: 8))
-        quarter.line(to: CGPoint(x: 36, y: 8))
-        quarter.appendArc(withCenter: .zero, radius: 37, startAngle: 12.5, endAngle: 77.5)
-        quarter.line(to: CGPoint(x: 8, y: 12))
-        quarter.curve(to: CGPoint(x: 12, y: 8), controlPoint1: CGPoint(x: 8, y: 9.5), controlPoint2: CGPoint(x: 9.5, y: 8))
-        quarter.close()
-        let metal = brushedMetal(0.75)
-        for i in 0..<4 {
-            let node = extruded(quarter, from: 12, to: 19, chamfer: 1.6, [metal])
-            node.eulerAngles.z = Double(i) * .pi / 2
-            node.position = SCNVector3(x - 500, 498 - y, node.position.z)
-            turning.addChildNode(node)
-        }
-        for (i, id) in [13, 14, 15, 16].enumerated() {
-            let shine = dark(0.45, roughness: 0.25)
-            let arm = extruded(rounded([(-6.6, -5), (-6.6, -37), (6.6, -37), (6.6, -5)].map { ($0.0 + 500, $0.1 + 498) }, radii: [1.5]), from: 0, to: 4, chamfer: 0.8, [shine])
-            arm.eulerAngles.z = -Double(i) * .pi / 2
-            arm.position = SCNVector3(x - 500, 498 - y, 13)
-            add(arm, id, travel: 0, shine, NSColor(white: 0.9, alpha: 1))
-        }
-        turning.addChildNode(disc(x, y, 7, from: 12, to: 15.2, chamfer: 0.5, dark(0.45, roughness: 0.25)))
-    }
+        let (x, y, radius, half) = (355.5, 491.0, 38.4, 7.2)
+        turning.addChildNode(disc(x, y, 41, from: 11, to: 13.4, chamfer: 0, dark(0)))
+        pad.position = SCNVector3(x - 500, 498 - y, 15.5)
+        turning.addChildNode(pad)
+        let circle = NSBezierPath(ovalIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
+        pad.addChildNode(extruded(circle, from: -2, to: 2, chamfer: 1, [brushedMetal(1)], round: true))
 
-    private func brushedMetal(_ light: Double) -> SCNMaterial {
-        let metal = material(0.3, roughness: 0.36, metalness: 0.9)
-        metal.diffuse.contents = Self.brushed.color
-        metal.normal.contents = Self.brushed.normal
-        metal.multiply.contents = NSColor(white: min(light * 1.25, 1), alpha: 1)
-        for map in [metal.diffuse, metal.normal] {
-            (map.wrapS, map.wrapT) = (.repeat, .repeat)
-            map.contentsTransform = SCNMatrix4MakeScale(1.4, 1.4, 1)
-            smooth(map)
+        let outer = radius - 0.3, end = asin(half / outer) * 180 / .pi, fillet = 4.0, cross = NSBezierPath()
+        cross.move(to: CGPoint(x: half + fillet, y: -half))
+        for i in 0..<4 {
+            let turn = AffineTransform(rotationByDegrees: Double(i) * 90), at = { (x: Double, y: Double) in turn.transform(CGPoint(x: x, y: y)) }
+            cross.appendArc(withCenter: .zero, radius: outer, startAngle: Double(i) * 90 - end, endAngle: Double(i) * 90 + end)
+            cross.line(to: at(half + fillet, half))
+            cross.curve(to: at(half, half + fillet), controlPoint1: at(half + fillet * 0.45, half), controlPoint2: at(half, half + fillet * 0.45))
         }
-        return metal
+        cross.close()
+        let satin = { [self] in powder(0.006, roughness: 0.34, metalness: 0, bumps: 0.08, repeats: 6, light: 0.8) }
+        pad.addChildNode(extruded(cross, from: 0, to: 6.4, chamfer: 1.7, [satin(), satin(), satin(), material(0.16, roughness: 0.24, metalness: 0.75)], round: true))
+
+        // What lights up: the flat top of each arm. Up, right, down, left.
+        for (i, id) in [13, 14, 15, 16].enumerated() {
+            let arm = NSBezierPath(), shine = satin(), h = half - 1.8
+            arm.move(to: .zero)
+            arm.line(to: CGPoint(x: h, y: h))
+            arm.line(to: CGPoint(x: h, y: outer - 3))
+            arm.line(to: CGPoint(x: -h, y: outer - 3))
+            arm.line(to: CGPoint(x: -h, y: h))
+            arm.close()
+            let node = extruded(arm, from: 5, to: 6.45, chamfer: 0, [shine])
+            node.eulerAngles.z = -Double(i) * .pi / 2
+            pad.addChildNode(node)
+            controls[id] = (node, node.position, 0, shine, NSColor(white: 0.75, alpha: 1))
+        }
     }
-    private static let brushed = WheelTextures.brushed()
 
     private func makePaddles() {
         let upper: [(Double, Double)] = [(226, 221), (247, 221), (260, 238), (251, 275), (232, 315), (217, 360), (209, 446), (126, 446), (131, 396), (150, 332), (184, 275), (208, 234)]
@@ -359,172 +319,42 @@ final class WheelModel {
         node.addChildNode(turned([(10.8, 16, 0), (5, 16.15, 2), (0, 16.15, 0)], 500, 498, top ?? sides))
         return node
     }
+}
 
-    /// Something round, turned on a lathe: its outline from the outside in, as radius, height and how far each corner is rounded.
-    private func turned(_ outline: [(r: Double, z: Double, round: Double)], _ x: Double, _ y: Double, _ material: SCNMaterial) -> SCNNode {
-        var points: [(place: SIMD2<Double>, normal: SIMD2<Double>)] = []
-        func add(_ place: SIMD2<Double>, along: SIMD2<Double>) { points.append((place, simd_normalize(SIMD2(along.y, -along.x)))) }
-        let corners = outline.map { SIMD2($0.r, $0.z) }
-        for i in corners.indices {
-            let here = corners[i]
-            guard i > 0, i < corners.count - 1 else {
-                add(here, along: i == 0 ? corners[1] - here : here - corners[i - 1])
-                continue
-            }
-            let before = simd_normalize(here - corners[i - 1]), after = simd_normalize(corners[i + 1] - here)
-            let from = here - before * outline[i].round, to = here + after * outline[i].round
-            for step in 0...8 {
-                let t = Double(step) / 8
-                add(from * (1 - t) * (1 - t) + here * 2 * t * (1 - t) + to * t * t, along: before * (1 - t) + after * t)
-            }
-        }
-        let around = 96, row = around + 1
-        var places: [SCNVector3] = [], normals: [SCNVector3] = [], triangles: [UInt32] = []
-        for (j, p) in points.enumerated() {
-            for a in 0...around {
-                let angle = Double(a) / Double(around) * 2 * .pi, (c, s) = (cos(angle), sin(angle))
-                places.append(SCNVector3(p.place.x * c, p.place.x * s, p.place.y))
-                normals.append(SCNVector3(p.normal.x * c, p.normal.x * s, p.normal.y))
-                if j > 0, a > 0 {
-                    let (low, high) = ((j - 1) * row + a, j * row + a)
-                    triangles += [low - 1, low, high, low - 1, high, high - 1].map(UInt32.init)
-                }
-            }
-        }
-        let shape = SCNGeometry(sources: [SCNGeometrySource(vertices: places), SCNGeometrySource(normals: normals)],
-                                elements: [SCNGeometryElement(indices: triangles, primitiveType: .triangles)])
-        shape.materials = [material]
-        return place(shape, x, y, 0)
+/// Shows a model. Draws only when something changed, so a wheel at rest costs nothing.
+final class ModelNSView: SCNView {
+    private weak var kit: ModelKit?
+    private var last = CGPoint.zero
+
+    convenience init(label: String) {
+        self.init(frame: .zero)
+        backgroundColor = .clear
+        antialiasingMode = .multisampling4X
+        rendersContinuously = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel(label)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
-    private func material(_ gray: Double, roughness: Double, metalness: Double = 0) -> SCNMaterial {
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = NSColor(srgbRed: sqrt(gray), green: sqrt(gray), blue: sqrt(gray), alpha: 1) // about what the light does
-        (m.roughness.contents, m.metalness.contents) = (roughness, metalness)
-        return m
+    func show(_ kit: ModelKit) {
+        (self.kit, scene, pointOfView) = (kit, kit.scene, kit.camera)
     }
 
-    /// Black plastic. It still reflects the studio, so what it reflects is dimmed to look as black as it is.
-    private func dark(_ light: Double, roughness: Double = 0.45) -> SCNMaterial {
-        let m = material(0.006, roughness: roughness)
-        m.multiply.contents = NSColor(white: light, alpha: 1)
-        return m
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        turn(to: CGPoint(x: min(max(p.x / bounds.width * 2 - 1, -1), 1), y: min(max(p.y / bounds.height * 2 - 1, -1), 1)))
     }
 
-    private func powder(_ gray: Double, roughness: Double, metalness: Double, bumps: Double, repeats: Double, light: Double = 1) -> SCNMaterial {
-        let m = material(gray, roughness: roughness, metalness: metalness)
-        m.multiply.contents = NSColor(white: light, alpha: 1)
-        m.normal.contents = Self.speckle
-        m.normal.intensity = bumps
-        (m.normal.wrapS, m.normal.wrapT) = (.repeat, .repeat)
-        m.normal.contentsTransform = SCNMatrix4MakeScale(repeats, repeats, 1)
-        smooth(m.normal)
-        return m
-    }
-    private static let speckle = WheelTextures.speckle(strength: 0.9)
+    override func mouseExited(with event: NSEvent) { turn(to: .zero) }
 
-    private func smooth(_ map: SCNMaterialProperty) { (map.mipFilter, map.minificationFilter, map.magnificationFilter, map.maxAnisotropy) = (.linear, .linear, .linear, 8) }
-
-    private func place(_ geometry: SCNGeometry, _ x: Double, _ y: Double, _ z: Double, lying: Bool = false) -> SCNNode {
-        let node = SCNNode(geometry: geometry)
-        node.position = SCNVector3(x - 500, 498 - y, z)
-        if lying { node.eulerAngles.x = .pi / 2 }
-        if let ring = geometry as? SCNTorus { (ring.ringSegmentCount, ring.pipeSegmentCount) = (96, 24) }
-        return node
-    }
-
-    private func disc(_ x: Double, _ y: Double, _ radius: Double, from: Double, to: Double, chamfer: Double, _ material: SCNMaterial) -> SCNNode {
-        let path = NSBezierPath(ovalIn: CGRect(x: x - 500 - radius, y: 498 - y - radius, width: radius * 2, height: radius * 2))
-        return extruded(path, from: from, to: to, chamfer: chamfer, [material])
-    }
-
-    private func extruded(_ path: NSBezierPath, from: Double, to: Double, chamfer: Double, _ materials: [SCNMaterial]) -> SCNNode {
-        path.flatness = 0.12
-        let shape = SCNShape(path: path, extrusionDepth: to - from)
-        shape.chamferRadius = chamfer
-        shape.chamferMode = .front
-        shape.materials = materials
-        let node = SCNNode(geometry: shape)
-        node.position.z = (from + to) / 2
-        return node
-    }
-
-    private func mirrored(_ points: some Sequence<(Double, Double)>) -> [(Double, Double)] { points.map { (1000 - $0.0, $0.1) } }
-
-    /// A closed outline from points of the photo, each corner with a radius of its own.
-    private func rounded(_ points: [(Double, Double)], radii: [Double], reversed: Bool = false) -> NSBezierPath {
-        let p = points.map { CGPoint(x: $0.0 - 500, y: 498 - $0.1) }, path = NSBezierPath()
-        let r = reversed ? radii.reversed() : radii
-        path.move(to: CGPoint(x: (p[p.count - 1].x + p[0].x) / 2, y: (p[p.count - 1].y + p[0].y) / 2))
-        for i in p.indices { path.appendArc(from: p[i], to: p[(i + 1) % p.count], radius: r[i % r.count]) }
-        path.close()
-        return path
-    }
-
-    /// A closed curve through points of the photo. The sides that start at the given points stay straight.
-    private func curved(_ points: [(Double, Double)], straight: Set<Int>) -> NSBezierPath {
-        let p = points.map { CGPoint(x: $0.0 - 500, y: 498 - $0.1) }, path = NSBezierPath(), n = p.count
-        path.move(to: p[0])
-        for i in 0..<n {
-            let a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], d = p[(i + 2) % n]
-            if straight.contains(i) { path.line(to: c); continue }
-            let before = straight.contains((i + n - 1) % n) ? b : a, after = straight.contains((i + 1) % n) ? c : d
-            path.curve(to: c, controlPoint1: CGPoint(x: b.x + (c.x - before.x) / 6, y: b.y + (c.y - before.y) / 6),
-                       controlPoint2: CGPoint(x: c.x - (after.x - b.x) / 6, y: c.y - (after.y - b.y) / 6))
-        }
-        path.close()
-        return path
-    }
-
-    /// Points of the photo as a shape inside a picture whose upper left corner is at x, y.
-    private func polygon(_ points: [(Double, Double)], x: Double, y: Double, height: Double) -> NSBezierPath {
-        let path = NSBezierPath()
-        for (i, p) in points.enumerated() {
-            let place = CGPoint(x: p.0 - x, y: height - (p.1 - y))
-            if i == 0 { path.move(to: place) } else { path.line(to: place) }
-        }
-        path.close()
-        return path
-    }
-
-    private func picture(_ size: CGSize, _ draw: @escaping (CGRect) -> Void) -> NSImage {
-        let scale = 6.0, bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
-                                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        bitmap.size = size
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        draw(CGRect(origin: .zero, size: size))
-        NSGraphicsContext.restoreGraphicsState()
-        let image = NSImage(size: size)
-        image.addRepresentation(bitmap)
-        return image
-    }
-
-    private func sheet(_ image: NSImage, _ size: CGSize, _ x: Double, _ y: Double, z: Double) -> SCNNode {
-        let plane = SCNPlane(width: size.width, height: size.height), print = SCNMaterial()
-        print.lightingModel = .constant
-        print.diffuse.contents = image
-        smooth(print.diffuse)
-        print.writesToDepthBuffer = false
-        plane.materials = [print]
-        let node = place(plane, x, y, z)
-        node.castsShadow = false
-        return node
-    }
-
-    private func label(_ text: String, font name: String? = nil, size: Double, weight: NSFont.Weight = .regular, _ color: NSColor, _ x: Double, _ y: Double, z: Double,
-                       width: Double? = nil) -> SCNNode {
-        let font = name.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size, weight: weight)
-        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
-        let area = string.size(), whole = CGSize(width: area.width + 12, height: area.height + 6)
-        let node = sheet(picture(whole) { _ in string.draw(at: CGPoint(x: 6, y: 3)) }, whole, x, y, z: z)
-        if let width { node.scale.x = width / area.width } // as wide as in the photo, whatever the font
-        return node
+    private func turn(to p: CGPoint) {
+        guard hypot(p.x - last.x, p.y - last.y) > 0.03 || p == .zero, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        last = p
+        kit?.look(p)
     }
 }
 
-/// Shows the model. Draws only when something changed, so a wheel at rest costs nothing.
 struct WheelView: NSViewRepresentable {
     var degrees: Double
     var input: WheelInput?
@@ -545,26 +375,18 @@ struct WheelView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = .clear
-        view.antialiasingMode = .multisampling4X
-        view.rendersContinuously = false
-        view.setAccessibilityElement(true)
-        view.setAccessibilityRole(.image)
-        view.setAccessibilityLabel("Steering wheel")
-        let coordinator = context.coordinator
+    func makeNSView(context: Context) -> ModelNSView {
+        let view = ModelNSView(label: "Steering wheel"), coordinator = context.coordinator
         Task { @MainActor in
             let model = await WheelModel.shared.value
             coordinator.model = model
             coordinator.show()
-            view.scene = model.scene
-            view.pointOfView = model.scene.rootNode.childNode(withName: "camera", recursively: false)
+            view.show(model)
         }
         return view
     }
 
-    func updateNSView(_ view: SCNView, context: Context) {
+    func updateNSView(_ view: ModelNSView, context: Context) {
         context.coordinator.latest = self
         context.coordinator.show()
         view.alphaValue = input == nil ? 0.45 : 1

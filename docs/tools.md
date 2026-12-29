@@ -13,7 +13,7 @@ Needs only the Xcode Command Line Tools. `make` installs nothing.
 
 | Program | What it does | Can it write to USB? |
 |---|---|---|
-| `build/tmx-switch` | switches the wheel to joystick mode | only with `--confirm`, and only the two known requests |
+| `build/tmx-switch` | switches the wheel to joystick mode | only with `--confirm`, and only the three known requests |
 | `build/tmx-watch` | shows and records what the wheel sends | no |
 | `build/tmx-ffb` | loosens the wheel, stops all forces, or measures the motor | only with `--confirm`, and only packets on the allow list |
 | `build/tmxffb.dylib` | ETS2 and ATS plugin, see `ets2_plugin.md` | yes, same allow list |

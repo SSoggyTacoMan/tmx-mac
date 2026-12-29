@@ -7,7 +7,7 @@
 #include <stdio.h>
 
 /*
- * Mode-switch logic for the Thrustmaster TMX, without any USB code: everything
+ * Mode-switch logic for the Thrustmaster TMX and T150, without any USB code: everything
  * that touches the system goes through struct tmx_io, so tests can run the
  * whole flow against a fake wheel. Protocol source: docs/research.md 1.2.
  */
@@ -17,16 +17,17 @@ enum {
     TMX_PID_GIP = 0xb67e,          /* power-on mode */
     TMX_PID_INTERMEDIATE = 0xb65d, /* shared with other Thrustmaster wheels */
     TMX_PID_NATIVE = 0xb67f,       /* HID joystick */
+    T150_PID_NATIVE = 0xb677,      /* the T150's. It starts in B65D, and goes there in one step */
 };
 
-enum tmx_step { TMX_STEP_1, TMX_STEP_2, TMX_STEP_COUNT };
+enum tmx_step { TMX_STEP_1, TMX_STEP_2, T150_STEP, TMX_STEP_COUNT };
 
 struct tmx_request {
     uint16_t from_pid, to_pid;
     uint8_t setup[8];
 };
 
-/* The only two requests this project may send. No code path takes other bytes. */
+/* The only three requests this project may send. No code path takes other bytes. */
 extern const struct tmx_request tmx_requests[TMX_STEP_COUNT];
 
 struct tmx_setup {
@@ -55,6 +56,11 @@ struct tmx_io {
     int (*list)(void *ctx, struct tmx_device *out, int cap);
     enum tmx_send_result (*send)(void *ctx, const struct tmx_device *dev, enum tmx_step step, char *detail,
                                  size_t detail_size);
+    /*
+     * Asks a wheel in B65D, where many Thrustmaster wheels look the same, whether it is a T150. Only reads.
+     * False if it is not, or if it does not say.
+     */
+    bool (*is_t150)(void *ctx, const struct tmx_device *dev);
     bool (*steam_running)(void *ctx);
     void (*sleep_ms)(void *ctx, unsigned ms);
     bool (*interrupted)(void *ctx);

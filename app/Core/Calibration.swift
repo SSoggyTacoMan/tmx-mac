@@ -16,6 +16,14 @@ enum ButtonPlace: String, Codable, CaseIterable {
     }
 }
 
+/// The two wheels this works with. They speak the same language.
+enum WheelKind: String, Codable {
+    case tmx, t150
+
+    var name: String { self == .tmx ? "Thrustmaster TMX" : "Thrustmaster T150" }
+    var furthest: Int { self == .tmx ? 900 : 1080 } // degrees, lock to lock
+}
+
 /// What is particular about this one wheel.
 struct Calibration: Codable, Equatable {
     struct Pedal: Codable, Equatable {
@@ -25,6 +33,7 @@ struct Calibration: Codable, Equatable {
     var gas = Pedal(), brake = Pedal()
     var buttons: [String: Int] = [:] // by the name of the place
     var date: Date?
+    var kind: WheelKind? // nil until one has been seen
 
     func control(at place: ButtonPlace) -> Int? { buttons[place.rawValue] }
     func place(of control: Int) -> ButtonPlace? { ButtonPlace.allCases.first { buttons[$0.rawValue] == control } }
@@ -138,7 +147,7 @@ struct Calibrator: Equatable {
         let new = down.subtracting(wasDown ?? down) // what is held from the start does not count
         wasDown = down
         guard let button = new.first, let place else { return }
-        if Controls.lettered.contains(button) || result.buttons.contains(where: { $0.value == button && $0.key != place.rawValue }) {
+        if Controls.lettered(result).contains(button) || result.buttons.contains(where: { $0.value == button && $0.key != place.rawValue }) {
             problem = .knownButton(button)
         } else {
             result.buttons[place.rawValue] = button
@@ -155,7 +164,11 @@ struct Calibrator: Equatable {
 
     private mutating func next() { go(to: Step(rawValue: step.rawValue + 1) ?? .finished) }
 
-    private mutating func go(to new: Step) {
+    /// The places of a T150's buttons are not known, so it is not asked for them.
+    var stepCount: Int { old.kind == .t150 ? 4 : 5 }
+
+    private mutating func go(to wanted: Step) {
+        let new = wanted == .buttons && old.kind == .t150 ? .finished : wanted
         step = new
         (problem, completed, resting, wasDown) = (nil, nil, nil, nil)
         (left, right, pressed, lowest, highest) = (0, 0, 0, .infinity, -.infinity)

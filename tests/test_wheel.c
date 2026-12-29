@@ -131,7 +131,7 @@ static void test_stop_and_failures(void)
 static void test_allow_list(void)
 {
     static const char *const refused[] = {
-        "42", "42 01", "42 04 00", "40 03 0d 00", "40 04 01 00", "40 11 fe 3f", "40 11 56 d5", "40 11 55 d5 00", "43 81", "43 80 00",
+        "42", "42 01", "42 04 00", "40 03 0d 00", "40 04 01 00", "40 11 fe 3f", "40 11 55 d5 00", "43 81", "43 80 00",
         "0a 04 90 03 00 00 00 00", "41 03 41 01", "41 00 41 02", "03 46 00 14", "03 46 00 ec", "03 0e 00 10",
         "02 54 00 e8 03 02 e8 03 01", "04 46 00 10 00 00 64 00",
         "05 0e 00 64 64 00 00 00 00 54 54", "05 0e 00 9c 9c 00 00 00 00 10 10", "05 0e 00 10 10 00 00 00 00 33 33",
@@ -164,8 +164,13 @@ static void test_rotation(void)
         CHECK(tmx_wheel_rotation(&w, cases[i].degrees) && rec.n == 1);
         expect(0, cases[i].packet);
     }
+    w.rotation_max = T150_ROTATION_MAX;
     clear();
-    for (int d = 270; d <= 900; d++) /* record() checks each one against the allow list */
+    CHECK(tmx_wheel_rotation(&w, 1080) && tmx_wheel_rotation(&w, 2000));
+    expect(0, "40 11 ff ff");
+    expect(1, "40 11 ff ff");
+    clear();
+    for (int d = 270; d <= 1080; d++) /* record() checks each one against the allow list */
         CHECK(tmx_wheel_rotation(&w, d));
 }
 

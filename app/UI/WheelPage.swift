@@ -12,7 +12,7 @@ struct WheelPage: View {
                     ToolbarItem { Button("Wake Wheel") { model.switchNow() }.disabled(model.steamRuns || model.busy != nil) }
                 }
                 ToolbarItem {
-                    Menu("Motor", systemImage: "waveform.path") {
+                    Menu("Motor") {
                         Section("Test") {
                             ForEach(Motor.Test.allCases) { test in
                                 Button(test.rawValue, systemImage: test.symbol) {
@@ -22,35 +22,43 @@ struct WheelPage: View {
                         }
                         Button("Loosen Wheel", systemImage: "lock.open.rotation") { model.loosen() }
                     }
-                    .labelStyle(.titleAndIcon)
                     .help("Test the motor, or loosen a stiff wheel")
                     .disabled(model.mode != .joystick || model.busy != nil || model.runningTest != nil)
                 }
                 ToolbarItem {
-                    Button("Inspector", systemImage: "sidebar.trailing") { model.showsInspector.toggle() }.help("Show or hide the details")
+                    Button("Details", systemImage: "sidebar.trailing") { withAnimation(.smooth) { model.showsInspector.toggle() } }.help("Show or hide the details")
                 }
             }
+            .clearTitleBar()
     }
 
-    @ViewBuilder private var content: some View {
-        let wheel = LiveWheel(model: model, wheel: model.wheel).frame(maxWidth: .infinity, maxHeight: .infinity)
-        if #available(macOS 14, *) {
-            wheel.inspector(isPresented: $model.showsInspector) { details.inspectorColumnWidth(min: 260, ideal: 290, max: 360) }
-        } else {
-            HStack(spacing: 0) {
-                wheel
-                if model.showsInspector { details.frame(width: 290) }
+    private var content: some View {
+        HStack(spacing: 0) {
+            LiveWheel(model: model, wheel: model.wheel).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.showsInspector {
+                // Scrolls only in a small window: the system shades the title bar above everything that can scroll.
+                ViewThatFits(in: .vertical) {
+                    cards
+                    ScrollView { cards }.scrollIndicators(.never).unclipped()
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .frame(width: 296)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .background { Backdrop(game: model.active) }
     }
 
-    private var details: some View {
-        Form {
-            GameSection(model: model)
-            PedalSection(wheel: model.wheel, calibration: model.state.calibration)
-            CalibrationSection(model: model)
+    private var cards: some View {
+        GlassGroup {
+            VStack(spacing: 14) {
+                GameCard(model: model)
+                PedalCard(wheel: model.wheel, calibration: model.state.calibration)
+                CalibrationCard(model: model)
+            }
+            .padding([.trailing, .bottom, .top], 16)
+            .padding(.leading, 6)
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -60,87 +68,133 @@ private struct LiveWheel: View {
 
     var body: some View {
         let degrees = (wheel.input?.steering ?? 0) * Double(model.feel.rotation) / 2
-        VStack(spacing: 10) {
-            WheelView(degrees: degrees, input: wheel.input, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration).aspectRatio(1, contentMode: .fit).frame(maxWidth: 620)
-            VStack(spacing: 2) {
+        VStack(spacing: 14) {
+            WheelView(degrees: degrees, input: wheel.input, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
+                .aspectRatio(1, contentMode: .fit).frame(maxWidth: 620)
+            Group {
                 if let test = model.runningTest {
                     HStack(spacing: 14) {
                         Text(test.explanation)
-                        Button("Stop") { model.stopTest() }.keyboardShortcut(.cancelAction)
+                        Button("Stop") { model.stopTest() }.keyboardShortcut(.cancelAction).capsuleButtons()
                     }
-                    .padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 8)
-                    .floatingGlass()
+                    .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 9)
+                    .glass(Capsule())
                 } else if wheel.input != nil {
-                    Text("\(Int(degrees.rounded()))°").font(.title.weight(.medium).monospacedDigit())
+                    Text("\(Int(degrees.rounded()))°").font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
+                        .frame(minWidth: 66).padding(.horizontal, 16).padding(.vertical, 8)
+                        .glass(Capsule())
                 } else {
-                    Text(model.statusTitle).font(.title2.weight(.medium))
-                    Text(model.statusDetail).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    VStack(spacing: 2) {
+                        Text(model.statusTitle).font(.headline)
+                        Text(model.statusDetail).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 24).padding(.vertical, 12)
+                    .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
             }
-            .frame(height: 50)
+            .frame(minHeight: 56)
         }
         .padding(20)
     }
 }
 
-private struct PedalSection: View {
+private struct GameCard: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let game = model.active {
+                Button { model.open(game) } label: {
+                    HStack(spacing: 13) {
+                        Cover(game: game).frame(width: 52, height: 78).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(model.activeIsRunning ? "Playing" : "Selected").font(.subheadline).foregroundStyle(.secondary)
+                            Text(game.name).font(.headline).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                HStack(spacing: 10) {
+                    fact("Rotation", "\(model.feel.rotation)°")
+                    fact("Strength", "\(Int(model.feel.strength))%")
+                }
+                if !model.activeIsRunning { Button("Stop Using") { model.active = nil }.capsuleButtons() }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No Game Running").font(.headline)
+                    Text("Start one, and its settings apply by themselves.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Choose a Game…") { model.page = .games }.capsuleButtons()
+            }
+        }
+        .glassCard()
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+            Text(name).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PedalCard: View {
     @ObservedObject var wheel: LiveInput
     let calibration: Calibration
 
     var body: some View {
         let input = wheel.input ?? WheelInput()
-        Section("Pedals") {
-            LabeledContent("Accelerator") { ProgressView(value: input.gas).frame(width: 130) }
-            LabeledContent("Brake") { ProgressView(value: input.brake).frame(width: 130) }
-        }
-        Section("Buttons") {
-            LabeledContent("Pressed") {
-                Text(Controls.names.indices.filter(input.isPressed).map { Controls.name($0, calibration) }.joined(separator: ", ").ifEmpty("None"))
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 10) {
+                pedal("Brake", .brake, input)
+                pedal("Accelerator", .gas, input)
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Buttons").font(.subheadline).foregroundStyle(.secondary)
+                Text(Controls.names.indices.filter(input.isPressed).map { Controls.name($0, calibration) }.joined(separator: ", ").ifEmpty("None pressed"))
+                    .lineLimit(2, reservesSpace: true)
+            }
+            .accessibilityElement(children: .combine)
         }
+        .glassCard()
+    }
+
+    private func pedal(_ name: String, _ part: PedalModel.Part, _ input: WheelInput) -> some View {
+        let value = part == .brake ? input.brake : input.gas
+        return VStack(spacing: 2) {
+            PedalView(part: part, input: wheel.input).frame(height: 128)
+            Text("\(Int((value * 100).rounded()))%").font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+            Text(name).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue("\(Int((value * 100).rounded())) percent")
     }
 }
 
-private struct GameSection: View {
+private struct CalibrationCard: View {
     @ObservedObject var model: Model
 
     var body: some View {
-        Section("Game") {
-            if let game = model.active {
-                Button { model.open(game) } label: {
-                    HStack(spacing: 10) {
-                        Cover(game: game).frame(width: 36, height: 54).clipShape(RoundedRectangle(cornerRadius: 5))
-                        VStack(alignment: .leading) {
-                            Text(game.name)
-                            Text(model.activeIsRunning ? "Playing" : "Selected").foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                LabeledContent("Rotation", value: "\(model.feel.rotation)°")
-                LabeledContent("Strength", value: "\(Int(model.feel.strength))%")
-                if !model.activeIsRunning { Button("Stop Using") { model.active = nil } }
-            } else {
-                Text("Start a game, and its settings apply by themselves.").foregroundStyle(.secondary)
-                Button("Choose a Game…") { model.page = .games }
+        HStack(spacing: 13) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Calibration").font(.headline)
+                Group { if let date = model.state.calibration.date { Text(date, format: .dateTime.day().month().year()) } else { Text("Not done yet") } }
+                    .font(.callout).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
+            Button("Start…") { model.showsCalibration = true }.capsuleButtons().disabled(model.mode != .joystick || model.busy != nil)
+                .accessibilityLabel("Calibrate the wheel")
         }
-    }
-}
-
-private struct CalibrationSection: View {
-    @ObservedObject var model: Model
-
-    var body: some View {
-        Section("Calibration") {
-            LabeledContent("Calibrated") {
-                if let date = model.state.calibration.date { Text(date, format: .dateTime.day().month().year()) } else { Text("Not Yet") }
-            }
-            Button("Calibrate…") { model.showsCalibration = true }.disabled(model.mode != .joystick || model.busy != nil)
-        }
+        .glassCard()
     }
 }
 

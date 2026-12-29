@@ -6,14 +6,15 @@ struct GamesPage: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 20)], spacing: 22) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 22)], spacing: 26) {
                     ForEach(model.shownGames) { game in
                         NavigationLink(value: game.id) { GameTile(game: game, summary: model.summary(game), active: game == model.active) }.buttonStyle(.plain)
                             .contextMenu { menu(for: game) }
                     }
                 }
-                .padding(20)
+                .padding(24)
             }
+            .background { Backdrop() }
             .overlay { if model.shownGames.isEmpty { empty } }
             .dropDestination(for: URL.self) { files, _ in model.add(files) }
             .navigationTitle("Games")
@@ -54,18 +55,27 @@ private struct GameTile: View {
     let game: GameEntry
     let summary: String
     let active: Bool
+    @StateObject private var hover = Hover()
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(alignment: .leading, spacing: 3) {
             Cover(game: game)
                 .aspectRatio(2 / 3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
-                .padding(.bottom, 5)
-            Text(game.name).lineLimit(1)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.18)) }
+                .overlay(alignment: .topTrailing) {
+                    if active { Image(systemName: "checkmark").font(.footnote.bold()).padding(8).glass(Circle()).padding(9) }
+                }
+                .shadow(color: .black.opacity(hover.isOver ? 0.32 : 0.18), radius: hover.isOver ? 14 : 7, y: hover.isOver ? 8 : 3)
+                .scaleEffect(hover.isOver ? 1.025 : 1)
+                .animation(.smooth(duration: 0.2), value: hover.isOver)
+                .padding(.bottom, 7)
+            Text(game.name).fontWeight(.medium).lineLimit(1)
             Text(active ? "Selected" : summary).font(.subheadline).foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).lineLimit(1)
         }
         .contentShape(Rectangle())
+        .onHover { hover.isOver = $0 }
         .accessibilityElement(children: .combine)
     }
 }
@@ -88,47 +98,61 @@ struct GamePage: View {
                     links
                 }
                 .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
                 .frame(maxWidth: 720)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .background { Backdrop(game: game) }
         .navigationTitle(game.name)
         .navigationBarBackButtonHidden() // ours is always there, also when the page was opened from somewhere else
         .toolbar {
             ToolbarItem(placement: .navigation) { Button("Back", systemImage: "chevron.backward") { model.path = [] }.help("Back to all games") }
-            ToolbarItem(placement: .primaryAction) { mainButton.disabled(model.busy != nil) }
         }
+        .clearTitleBar()
     }
 
     private var header: some View {
-        Group { if let id = game.steam { Art(id: id, kind: .hero) } else { Cover(game: game) } }
-            .frame(height: 280)
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return Group { if let id = game.steam { Art(id: id, kind: .hero) } else { Cover(game: game) } }
+            .frame(height: 270)
             .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottomLeading) {
+            .overlay(alignment: .bottom) {
                 HStack(alignment: .bottom, spacing: 16) {
-                    Cover(game: game).frame(width: 84, height: 126).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).shadow(radius: 6, y: 2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(game.name).font(.largeTitle.bold())
-                        Text([game.known?.style, model.summary(game)].compactMap { $0 }.joined(separator: " · "))
+                    Cover(game: game).frame(width: 88, height: 132).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).shadow(radius: 8, y: 3)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(game.name).font(.largeTitle.bold()).foregroundStyle(.white).lineLimit(2)
+                        GlassGroup(spacing: 8) {
+                            HStack(spacing: 8) { ForEach([game.known?.style, model.summary(game)].compactMap { $0 }, id: \.self, content: chip) }
+                        }
                     }
-                    .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    mainButton.controlSize(.large).disabled(model.busy != nil)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background { LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom) }
+                .padding(18)
+                .background { LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom) }
             }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.white.opacity(0.16)) }
+            .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text).font(.callout.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 5).glass(Capsule())
     }
 
     @ViewBuilder private var mainButton: some View {
         if let place = model.place(for: game), !place.installed {
-            Button("Set Up") { model.install("add", place.kind, place.path, title: "Setting Up") }.buttonStyle(.borderedProminent)
+            Button("Set Up") { model.install("add", place.kind, place.path, title: "Setting Up") }.glassButton(prominent: true)
         } else if game.isInstalled {
-            Button("Play", systemImage: "play.fill") { model.play(game) }.labelStyle(.titleAndIcon).buttonStyle(.borderedProminent)
+            Button("Play", systemImage: "play.fill") { model.play(game) }.labelStyle(.titleAndIcon).glassButton(prominent: true)
         } else if model.active == game {
-            Button("Stop Using") { model.active = nil }
+            Button("Stop Using") { model.active = nil }.glassButton()
         } else {
-            Button("Use Now") { model.active = game }.buttonStyle(.borderedProminent)
+            Button("Use Now") { model.active = game }.glassButton(prominent: true)
                 .help("Applies this game's settings to the wheel. Needed for games that this app can't see, such as Windows games.")
         }
     }
@@ -156,7 +180,7 @@ struct GamePage: View {
                 model.state.games[game.id] = on ? Feel(rotation: game.suggestedRotation, strength: model.state.feel.strength) : nil
             }))
             if own != nil {
-                FeelRows(feel: Binding(get: { model.state.games[game.id] ?? model.state.feel }, set: { model.state.games[game.id] = $0 }))
+                FeelRows(feel: Binding(get: { model.state.games[game.id] ?? model.state.feel }, set: { model.state.games[game.id] = $0 }), kind: model.kind)
             } else {
                 LabeledContent("Rotation", value: "\(model.state.feel.rotation)°")
                 LabeledContent("Strength", value: "\(Int(model.state.feel.strength))%")
