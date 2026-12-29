@@ -149,7 +149,7 @@ private struct PressedDot: View {
     let control: Int
 
     var body: some View {
-        let pressed = wheel.input?.isPressed(control) ?? false
+        let pressed = wheel.pressed.contains(control)
         Image(systemName: pressed ? "circle.fill" : "circle").imageScale(.small)
             .foregroundStyle(pressed ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
             .accessibilityLabel(pressed ? "Pressed" : "Not pressed")

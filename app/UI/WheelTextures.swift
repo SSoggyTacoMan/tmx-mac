@@ -1,33 +1,54 @@
 import AppKit
+import Metal
 import simd
 
 /// The surfaces of the wheel, worked out instead of photographed, so that nothing here belongs to anybody else.
 enum WheelTextures {
-    struct Leather { let color, roughness, normal: CGImage }
+    struct Leather { let color, roughness, normal: Any }
+
+    static let device = MTLCreateSystemDefaultDevice()
+
+    private static let queue = device?.makeCommandQueue()
+
+    /// Large pictures go straight to the graphics chip. SceneKit would keep a second copy of each.
+    private static func onChip(_ image: CGImage, isColor: Bool = false) -> Any {
+        let form = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: isColor ? .rgba8Unorm_srgb : .rgba8Unorm, width: image.width, height: image.height, mipmapped: true)
+        form.storageMode = .private
+        guard let device, let bytes = image.dataProvider?.data as Data?,
+              let source = bytes.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: bytes.count, options: .storageModeShared) }),
+              let texture = device.makeTexture(descriptor: form), let work = queue?.makeCommandBuffer(), let blit = work.makeBlitCommandEncoder() else { return image }
+        blit.copy(from: source, sourceOffset: 0, sourceBytesPerRow: image.bytesPerRow, sourceBytesPerImage: bytes.count,
+                  sourceSize: MTLSize(width: image.width, height: image.height, depth: 1), to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        blit.generateMipmaps(for: texture)
+        blit.endEncoding()
+        work.commit()
+        work.waitUntilCompleted()
+        return texture
+    }
 
     /// Covers the whole wheel as seen from the front, 1032 units across.
     static func leather(size: Int = 2048, grips: SIMD3<Float>? = nil) -> Leather {
         let unit = 1032 / Float(size)
-        func place(_ i: Int) -> (Float, Float) { ((Float(i % size) + 0.5) * unit - 516, 516 - (Float(i / size) + 0.5) * unit) }
+        func place(_ i: Int, _ size: Int, _ unit: Float) -> (Float, Float) { ((Float(i % size) + 0.5) * unit - 516, 516 - (Float(i / size) + 0.5) * unit) }
 
         let height = field(size) { i in
-            let (x, y) = place(i), grip = WheelShape.grip(x, y)
+            let (x, y) = place(i, size, unit), grip = WheelShape.grip(x, y)
             let grain = noise(x / 1.3 + 40, y / 1.3) * 0.20 + noise(x / 0.75, y / 0.75) * 0.14
             return grain * (1 - grip * 0.55) - dimple(x, y) * 0.95 * grip - seam(x, y) * 6
         }
         let color = image(size) { i in
-            let (x, y) = place(i), grip = WheelShape.grip(x, y)
+            let (x, y) = place(i, size, unit), grip = WheelShape.grip(x, y)
             let light = (1 - 0.40 * dimple(x, y) * grip) * (1 - 0.85 * seam(x, y))
             guard let grips else { return SIMD3(repeating: (0.095 + 0.075 * grip) * light) }
             // Coloured leather ends exactly at the seam. A soft transition would look dirty.
             let e = WheelShape.elevation(x, y), isGrip = e > WheelShape.seams.lower && e < WheelShape.seams.upper
             return (isGrip ? grips : SIMD3(repeating: 0.095)) * light
         }
-        let roughness = image(size) { i in
-            let (x, y) = place(i)
+        let roughness = image(size / 4) { i in // changes only slowly
+            let (x, y) = place(i, size / 4, unit * 4)
             return SIMD3(repeating: 0.29 + 0.25 * WheelShape.grip(x, y))
         }
-        return Leather(color: color, roughness: roughness, normal: normals(height, size, strength: 0.9 / unit))
+        return Leather(color: onChip(color, isColor: true), roughness: onChip(roughness), normal: onChip(normals(height, size, strength: 0.9 / unit)))
     }
 
     /// Fine speckles, like powder-coated metal and rough plastic. Can be repeated.
