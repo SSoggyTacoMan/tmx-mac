@@ -355,23 +355,30 @@ func testKeyboardDriver() {
             if isDown { down.insert(key) } else { down.remove(key) }
         }
     })
-    func state() -> Set<Int> { usleep(60_000); return lock.withLock { down } }
+    /// Looks again until it is so: how soon the driver's thread gets its turn is up to a busy Mac.
+    func expect(_ keys: Set<Int>, line: Int = #line) {
+        let end = Date() + 5
+        while lock.withLock({ down }) != keys, Date() < end { usleep(2_000) }
+        let now = lock.withLock { down }
+        check(now == keys, "\(now) is not \(keys)", line: line)
+    }
     let s = KeyboardSettings()
-    equal(state(), [])
+    expect([])
     driver.update(s, rotation: 900, paused: false)
-    equal(state(), [s.gas, 12])
+    expect([s.gas, 12])
     driver.update(s, rotation: 900, paused: true) // another program is in front
-    equal(state(), [])
+    expect([])
     driver.update(s, rotation: 900, paused: false)
-    equal(state(), [s.gas, 12])
+    expect([s.gas, 12])
     lock.withLock { wheel = nil } // unplugged
-    equal(state(), [])
+    expect([])
     lock.withLock { wheel = input(brake: 1) }
-    equal(state(), [s.brake])
+    expect([s.brake])
     driver.update(nil, rotation: 900, paused: false)
-    equal(state(), [])
+    expect([])
     let before = lock.withLock { sent }
-    equal(state(), [])
+    usleep(100_000)
+    expect([])
     equal(lock.withLock { sent }, before)
 }
 
