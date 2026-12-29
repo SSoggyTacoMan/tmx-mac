@@ -5,14 +5,14 @@ struct WheelPage: View {
 
     var body: some View {
         content
-            .navigationTitle("Wheel")
+            .navigationTitle(model.kind.name)
             .navigationSubtitle(model.statusTitle)
             .toolbar {
                 if model.mode == .powerOn, !model.autoSwitch {
                     ToolbarItem { Button("Wake Wheel") { model.switchNow() }.disabled(model.steamRuns || model.busy != nil) }
                 }
                 ToolbarItem {
-                    Menu("Motor") {
+                    Menu {
                         Section("Test") {
                             ForEach(Motor.Test.allCases) { test in
                                 Button(test.rawValue, systemImage: test.symbol) {
@@ -21,6 +21,8 @@ struct WheelPage: View {
                             }
                         }
                         Button("Loosen Wheel", systemImage: "lock.open.rotation") { model.loosen() }
+                    } label: {
+                        Label("Motor", systemImage: motorSymbol).labelStyle(.titleAndIcon).padding(.leading, 5)
                     }
                     .help("Test the motor, or loosen a stiff wheel")
                     .disabled(model.mode != .joystick || model.busy != nil || model.runningTest != nil)

@@ -100,6 +100,7 @@ final class Model: ObservableObject {
     private var appliedRotation = 0
     private var checkedBefore = false
     private var halfWay = 0
+    private var programs: [NSRunningApplication: (id: String?, path: String)] = [:]
 
     init(live: Bool = true, sendKey: @escaping (Int, Bool) -> Void = KeyboardDriver.post) {
         self.live = live
@@ -139,7 +140,10 @@ final class Model: ObservableObject {
     }
 
     private func checkSystem() {
-        let running = NSWorkspace.shared.runningApplications
+        // Asking the system what a program is takes long, so each is asked about once.
+        programs = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
+            (programs[app] ?? app.bundleURL.map { (app.bundleIdentifier, $0.path) }).map { (app, $0) }
+        }, uniquingKeysWith: { first, _ in first })
         var newMode = WheelMode.current()
         // A TMX is only passing through here. A T150 starts here, and stays until it is woken.
         halfWay = newMode == .switching ? halfWay + 1 : 0
@@ -161,14 +165,13 @@ final class Model: ObservableObject {
             }
         }
         checkedBefore = true
-        let steam = running.contains { $0.bundleIdentifier == "com.valvesoftware.steam" }
+        let steam = programs.values.contains { $0.id == "com.valvesoftware.steam" }
         if steam != steamRuns { steamRuns = steam }
         let allowed = KeyboardDriver.isAllowed
         if allowed != keyboardAllowed { keyboardAllowed = allowed }
 
         // The game that runs decides about rotation, strength and keyboard mode.
-        let programs = running.compactMap { $0.bundleURL?.path }
-        if let game = library.first(where: { entry in programs.contains(where: entry.contains(program:)) }) {
+        if let game = library.first(where: { entry in programs.values.contains { entry.contains(program: $0.path) } }) {
             activeIsRunning = true
             active = game
         } else if activeIsRunning {
