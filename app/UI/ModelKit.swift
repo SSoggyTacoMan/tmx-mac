@@ -198,6 +198,14 @@ class ModelKit {
         return path
     }
 
+    /// The same for a shape with several outlines and with holes, each a list of x, y, x, y and so on.
+    func outlines(_ shapes: [[Double]], x: Double, y: Double, height: Double) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.windingRule = .evenOdd
+        for shape in shapes { path.append(polygon(stride(from: 0, to: shape.count, by: 2).map { (shape[$0], shape[$0 + 1]) }, x: x, y: y, height: height)) }
+        return path
+    }
+
     func picture(_ size: CGSize, _ draw: @escaping (CGRect) -> Void) -> NSImage {
         let scale = 6.0, bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
                                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!

@@ -258,8 +258,11 @@ func testT150() throws {
     wheel.press(\.brake, down: 0, &c); wheel.wait(1, &c)
     equal(c.step, .finished) // it is not asked for buttons of a TMX
     equal(c.stepCount, 4)
-    equal(Controls.name(4, old), "Button 5")
-    equal(Controls.name(12, old), "PS")
+    // As the manual numbers them, which counts from 1.
+    for (number, name) in [(3, "Triangle"), (4, "Square"), (5, "Circle"), (6, "Cross"), (7, "Share (SE)"), (8, "Options (ST)"), (9, "R2"), (10, "L2"), (11, "L3"), (12, "R3"), (13, "PS")] {
+        equal(Controls.name(number - 1, old), name)
+    }
+    equal(Controls.unknown(old), [])
     equal(Controls.name(0, old), "Left Paddle")
     equal(Controls.name(13, old), "D-pad Up")
     equal(Set(Controls.known(old) + Controls.unknown(old)).count, 17)

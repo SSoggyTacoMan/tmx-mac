@@ -83,14 +83,22 @@ struct ButtonsPage: View {
                     Text("Turn the wheel this far to hold the steering key down. Turn it less to tap the key.").foregroundStyle(.secondary)
                 }
             }
-            Section("Wheel") { ForEach(Controls.known(model.state.calibration), id: \.self, content: row) }
+            let unknown = Controls.unknown(model.state.calibration), later = model.buttonsForKeys ? "" : "Changes apply the next time you start the game."
             Section {
-                ForEach(Controls.unknown(model.state.calibration), id: \.self, content: row)
+                ForEach(Controls.known(model.state.calibration), id: \.self, content: row)
             } header: {
-                Text("Other Buttons")
+                Text("Wheel")
             } footer: {
-                Text("Calibrate the wheel to give these their names." + (model.buttonsForKeys ? "" : " Changes apply the next time you start the game."))
-                    .foregroundStyle(.secondary)
+                if unknown.isEmpty { Text(later).foregroundStyle(.secondary) }
+            }
+            if !unknown.isEmpty {
+                Section {
+                    ForEach(unknown, id: \.self, content: row)
+                } header: {
+                    Text("Other Buttons")
+                } footer: {
+                    Text("Calibrate the wheel to give these their names. \(later)").foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)

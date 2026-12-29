@@ -164,7 +164,7 @@ struct Calibrator: Equatable {
 
     private mutating func next() { go(to: Step(rawValue: step.rawValue + 1) ?? .finished) }
 
-    /// The places of a T150's buttons are not known, so it is not asked for them.
+    /// The buttons of a T150 are all known, so it is not asked for them.
     var stepCount: Int { old.kind == .t150 ? 4 : 5 }
 
     private mutating func go(to wanted: Step) {
