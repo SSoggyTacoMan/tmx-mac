@@ -5,24 +5,9 @@ import SwiftUI
 /// Draws the icon, and photographs every page with made-up values, for the README and for looking at a change.
 @MainActor
 enum Pictures {
-    /// The icon in the repository, app/icon.png. Needs a real graphics chip, so it is not part of a normal build.
+    /// The icon in the repository, app/icon.png.
     static func icon(to file: URL) throws {
-        let model = WheelModel(.tmx, showsBase: false, showsMarks: false), renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        model.show(degrees: 0, input: nil)
-        renderer.scene = model.scene
-        renderer.pointOfView = model.camera
-        let wheel = renderer.snapshot(atTime: 0, with: CGSize(width: 2048, height: 2048), antialiasingMode: .multisampling4X)
-        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                      isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        NSGraphicsContext.current?.imageInterpolation = .high
-        let shape = NSBezierPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
-        NSGradient(starting: NSColor(white: 0.84, alpha: 1), ending: NSColor(white: 0.99, alpha: 1))!.draw(in: shape, angle: 90)
-        let shadow = NSShadow()
-        (shadow.shadowColor, shadow.shadowBlurRadius, shadow.shadowOffset) = (NSColor(white: 0, alpha: 0.35), 22, CGSize(width: 0, height: -10))
-        shadow.set()
-        wheel.draw(in: CGRect(x: 152, y: 152, width: 720, height: 720))
-        try bitmap.representation(using: .png, properties: [:])!.write(to: file)
+        try NSBitmapImageRep(cgImage: AppIcon.draw()).representation(using: .png, properties: [:])!.write(to: file)
     }
 
     static func pages(into folder: URL) {
