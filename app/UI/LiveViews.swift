@@ -102,16 +102,31 @@ final class ModelNSView: NSView {
         loading = name
         Task { @MainActor [weak self] in
             let model = await Models.get(name)
+            guard let scene = self?.sceneView() else { return }
+            await Self.prepare(scene, for: model)
             guard let self, self.loading == name else { return }
             self.loading = nil
-            guard self.name == name else { return self.look() }
+            guard self.name == name, self.scene === scene else { return self.look() }
             self.model = model
-            let scene = self.scene ?? self.makeScene()
             self.update(self.live.input)
             (scene.scene, scene.pointOfView) = (model.scene, model.camera)
             self.look()
         }
     }
+
+    /// One after the other: when several models are drawn for the first time at once, SceneKit now and then leaves out a part of their light.
+    private static func prepare(_ view: SCNView, for model: ModelKit) async {
+        let before = preparing
+        let task = Task { @MainActor in
+            await before?.value
+            _ = await view.prepare([model.scene])
+        }
+        preparing = task
+        await task.value
+    }
+    private static var preparing: Task<Void, Never>?
+
+    private func sceneView() -> SCNView { scene ?? makeScene() }
 
     private func makeScene() -> SCNView {
         let view = SCNView(frame: bounds, options: WheelTextures.device.map { [SCNView.Option.preferredDevice.rawValue: $0] })
@@ -213,7 +228,8 @@ struct LiveNumber: NSViewRepresentable {
         field.font = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
         field.alignment = alignment
         field.setAccessibilityLabel(label)
-        field.listener = wheel.moves.sink { [weak field] in field?.show($0) }
+        // Nobody can read faster than this, and every new text has to be drawn.
+        field.listener = wheel.moves.throttle(for: .milliseconds(66), scheduler: DispatchQueue.main, latest: true).sink { [weak field] in field?.show($0) }
         return field
     }
 

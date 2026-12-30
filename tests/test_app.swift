@@ -451,6 +451,21 @@ func testWheelShape() {
     for listener in [a, b] { listener.cancel() }
 }
 
+/// Process numbers are used again, so a program is also known by when it started.
+func testProcessStart() throws {
+    let mine = Model.start(of: getpid()), now = UInt64(Date().timeIntervalSince1970 * 1_000_000)
+    check(mine > 0 && mine <= now && now - mine < 3_600_000_000)
+    equal(Model.start(of: getpid()), mine)
+    let other = Process()
+    other.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    other.arguments = ["5"]
+    try other.run()
+    check(Model.start(of: other.processIdentifier) > mine)
+    other.terminate()
+    other.waitUntilExit()
+    equal(Model.start(of: -1), 0)
+}
+
 @MainActor func testModel() {
     let place = SetupPlace(line: "crossover\tMy games\t/a b/c\tinstalled")
     equal(place, SetupPlace(kind: "crossover", name: "My games", path: "/a b/c", installed: true))
@@ -505,6 +520,7 @@ func testWheelShape() {
         testWheelShape()
         testSetup()
         testQuietUpdates()
+        try testProcessStart()
         testModel()
         testModelLibrary()
         try testArtwork()

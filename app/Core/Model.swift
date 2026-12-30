@@ -114,7 +114,7 @@ final class Model: ObservableObject {
     private var appliedRotation = 0
     private var checkedBefore = false
     private var halfWay = 0
-    private var programs: [NSRunningApplication: (id: String?, path: String)] = [:]
+    private var programs: [pid_t: (started: UInt64, id: String?, path: String?)] = [:]
 
     init(live: Bool = true, sendKey: @escaping (Int, Bool) -> Void = KeyboardDriver.post) {
         self.live = live
@@ -183,10 +183,21 @@ final class Model: ObservableObject {
         if steps != calibrator { calibrator = steps }
     }
 
+    /// When a process started, in microseconds. 0 if the system does not tell.
+    nonisolated static func start(of process: pid_t) -> UInt64 {
+        var info = proc_bsdinfo()
+        guard proc_pidinfo(process, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return 0 }
+        return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+    }
+
     private func checkSystem() {
-        // Asking the system what a program is takes long, so each is asked about once.
+        // Asking the system what a program is takes long, even whether two are the same, so each is asked about once.
+        // It is known by its number and by when it started, because numbers are used again.
         programs = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
-            (programs[app] ?? app.bundleURL.map { (app.bundleIdentifier, $0.path) }).map { (app, $0) }
+            let id = app.processIdentifier, started = Self.start(of: id)
+            guard id >= 0 else { return nil }
+            if let known = programs[id], known.started == started { return (id, known) }
+            return (id, (started, app.bundleIdentifier, app.bundleURL?.path))
         }, uniquingKeysWith: { first, _ in first })
         var newMode = WheelMode.current()
         // A TMX is only passing through here. A T150 starts here, and stays until it is woken.
@@ -215,7 +226,7 @@ final class Model: ObservableObject {
         if allowed != keyboardAllowed { keyboardAllowed = allowed }
 
         // The game that runs decides about rotation, strength and keyboard mode.
-        if let game = library.first(where: { entry in programs.values.contains { entry.contains(program: $0.path) } }) {
+        if let game = library.first(where: { entry in programs.values.contains { $0.path.map(entry.contains(program:)) ?? false } }) {
             if !activeIsRunning || active != game { (activeIsRunning, active) = (true, game) } // assigning alone would redraw every view
         } else if activeIsRunning {
             activeIsRunning = false

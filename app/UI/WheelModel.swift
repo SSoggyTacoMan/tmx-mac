@@ -25,6 +25,7 @@ final class WheelModel: ModelKit {
         if !forIcon { kind == .tmx ? makeBase() : makeT150Base() }
         scene.rootNode.addChildNode(turning)
         scene.rootNode.addChildNode(base)
+        join(moving: [turning, base, pad] + controls.values.map(\.node) + places.values.map(\.node), glowing: controls.values.map(\.glow) + places.values.map(\.glow))
     }
 
     /// Lights what is pressed, and the one button that is asked for.
@@ -432,13 +433,15 @@ final class WheelModel: ModelKit {
         turning.addChildNode(node)
     }
 
+    private lazy var shade = picture(CGSize(width: 76, height: 76)) { _ in
+        let shade = NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0.75), 0), (NSColor(white: 0, alpha: 0.6), 0.62), (NSColor(white: 0, alpha: 0), 1))!
+        shade.draw(fromCenter: CGPoint(x: 38, y: 36), radius: 0, toCenter: CGPoint(x: 38, y: 36), radius: 36, options: [])
+    }
+
     /// The seat of a button: a low ring that rises towards it, with a thin dark gap in between.
     private func seat(_ x: Double, _ y: Double) {
         let area = CGSize(width: 76, height: 76)
-        turning.addChildNode(sheet(picture(area) { _ in
-            let shade = NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0.75), 0), (NSColor(white: 0, alpha: 0.6), 0.62), (NSColor(white: 0, alpha: 0), 1))!
-            shade.draw(fromCenter: CGPoint(x: 38, y: 36), radius: 0, toCenter: CGPoint(x: 38, y: 36), radius: 36, options: [])
-        }, area, x, y, z: 3.3))
+        turning.addChildNode(sheet(shade, area, x, y, z: 3.3))
         turning.addChildNode(turned([(25.2, 2.8, 0), (23.6, 3.6, 1.2), (20.2, 5.9, 0.7), (19, 5.9, 0.3), (18.9, 1, 0)], x, y, material(0.007, roughness: 0.26)))
         turning.addChildNode(disc(x, y, 20, from: 0, to: 3.4, chamfer: 0, dark(0)))
     }
