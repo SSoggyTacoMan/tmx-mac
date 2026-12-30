@@ -14,14 +14,15 @@ final class WheelModel: ModelKit {
 
     private var shown = Double.infinity // degrees
 
-    init(_ kind: WheelKind) {
+    /// The icon has the wheel without its base and without the small print, which nobody could read in the Dock.
+    init(_ kind: WheelKind, forIcon: Bool = false) {
         self.kind = kind
         super.init(origin: CGPoint(x: 500, y: 498), distance: 2760, angle: 21.5, size: 640)
         makeLeather()
-        makePlate()
+        makePlate(showsName: !forIcon)
         makePaddles()
         kind == .tmx ? makePods() : makeT150Pods()
-        kind == .tmx ? makeBase() : makeT150Base()
+        if !forIcon { kind == .tmx ? makeBase() : makeT150Base() }
         scene.rootNode.addChildNode(turning)
         scene.rootNode.addChildNode(base)
     }
@@ -82,7 +83,7 @@ final class WheelModel: ModelKit {
         turning.addChildNode(SCNNode(geometry: geometry))
     }
 
-    private func makePlate() {
+    private func makePlate(showsName: Bool) {
         let coat = powder(0.045, roughness: 0.46, metalness: 0.2, bumps: 0.6, repeats: 6)
         let top: [(Double, Double)] = kind == .t150 ? [(221, 450), (250, 438), (280, 426.5), (310, 414.5), (340, 403), (365, 392.5), (390, 382.5), (415, 373), (450, 362)] : [(221, 448), (306, 413), (315, 416.5), (332.5, 420.5), (350, 417.5), (364, 404), (371, 388), (405, 373), (440, 359)]
         let neck: [(Double, Double)] = [(422, 716), (421, 668), (415, 627), (404, 598), (383, 574), (345, 557), (221, 555)]
@@ -115,8 +116,9 @@ final class WheelModel: ModelKit {
         metal.diffuse.contents = picture(area) { whole in
             NSGradient(colors: [0.55, 0.92, 1.0, 0.86, 1.0, 0.94, 0.58].map { NSColor(white: $0, alpha: 1) })!.draw(in: whole, angle: 0)
         }
+        if !showsName { metal.multiply.contents = NSColor(white: 0.6, alpha: 1) } // the icon is lit more brightly
         turning.addChildNode(extruded(rounded([(408, 752), (592, 752), (592, 784), (408, 784)], radii: [5]), from: 0, to: 32, chamfer: 2.5, [metal]))
-        turning.addChildNode(label("THRUSTMASTER", font: "Superclarendon-BlackItalic", size: 16, NSColor(white: 0.04, alpha: 1), 500, 768, z: 32.6, width: 143))
+        if showsName { turning.addChildNode(label("THRUSTMASTER", font: "Superclarendon-BlackItalic", size: 16, NSColor(white: 0.04, alpha: 1), 500, 768, z: 32.6, width: 143)) }
 
         makePad()
         if kind == .t150 { return makeT150Buttons() }
