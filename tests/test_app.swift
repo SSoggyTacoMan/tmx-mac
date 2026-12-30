@@ -473,6 +473,17 @@ func testWheelShape() {
     model.resetForces()
     equal(model.action(3), "horn") // buttons are no forces
     equal(Preset.matching(model.settings.config), .balanced)
+
+    equal(model.wheelTitle, "Wheel") // not connected
+    model.state.calibration.kind = .t150
+    model.mode = .powerOn
+    equal(model.wheelTitle, "Wheel") // saved kind could be from another wheel while asleep
+    model.mode = .switching
+    equal(model.wheelTitle, "Wheel")
+    model.mode = .joystick
+    equal(model.wheelTitle, "Thrustmaster T150")
+    model.state.calibration.kind = .tmx
+    equal(model.wheelTitle, "Thrustmaster TMX")
 }
 
 @main enum Tests {

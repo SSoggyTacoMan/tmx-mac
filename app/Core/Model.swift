@@ -324,6 +324,7 @@ final class Model: ObservableObject {
 
     func useKeys(_ on: Bool, for game: GameEntry) { state.modes[game.id] = on == (game.route == .keys) ? nil : on }
     var kind: WheelKind { state.calibration.kind ?? .tmx }
+    var wheelTitle: String { mode == .joystick ? kind.name : "Wheel" }
     var keysAreOn: Bool { active.map(state.usesKeys) ?? false }
 
     private var file: URL { Self.support.appendingPathComponent("panel.json") }

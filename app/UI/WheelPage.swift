@@ -5,7 +5,7 @@ struct WheelPage: View {
 
     var body: some View {
         content
-            .navigationTitle(model.kind.name)
+            .navigationTitle(model.wheelTitle)
             .navigationSubtitle(model.statusTitle)
             .toolbar {
                 if model.mode == .powerOn, !model.autoSwitch {

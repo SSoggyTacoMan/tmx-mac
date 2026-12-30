@@ -96,7 +96,7 @@ enum Pictures {
             window.toolbarStyle = .unified
             try await Task.sleep(for: .seconds(1.2))
             // A window made by hand does not get its title from the page.
-            if bar { window.title = model.page == .games ? model.selected?.name ?? "Games" : model.page == .wheel ? model.kind.name : model.page.rawValue }
+            if bar { window.title = model.page == .games ? model.selected?.name ?? "Games" : model.page == .wheel ? model.wheelTitle : model.page.rawValue }
             window.makeFirstResponder(nil)
             try await Task.sleep(for: .seconds(0.3))
             // Draw the models once more, now that everything is in its place.

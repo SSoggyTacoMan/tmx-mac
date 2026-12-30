@@ -154,7 +154,7 @@ private struct WheelTile: View {
             WheelView(wheel: wheel, rotation: rotation, calibration: model.state.calibration, isPaused: model.setup != nil || model.showsCalibration)
                 .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.kind.name).font(.headline)
+                Text(model.wheelTitle).font(.headline)
                 HStack(spacing: 5) {
                     Circle().fill(ready ? Color.green : model.mode == .missing ? .gray : .orange).frame(width: 7, height: 7)
                     Text(model.statusTitle).foregroundStyle(.secondary)
