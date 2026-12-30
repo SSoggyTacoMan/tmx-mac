@@ -6,7 +6,6 @@ struct WheelPage: View {
     var body: some View {
         content
             .navigationTitle(model.wheelTitle)
-            .navigationSubtitle(model.statusTitle)
             .toolbar {
                 if model.mode == .powerOn, !model.autoSwitch {
                     ToolbarItem { Button("Wake Wheel") { model.switchNow() }.disabled(model.steamRuns || model.busy != nil) }
