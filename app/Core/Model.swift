@@ -79,6 +79,8 @@ final class Model: ObservableObject {
     @Published var search = ""
     @Published var buttonsForKeys = false
     @Published var showsInspector = true
+    @Published var tunesTrucks = false
+    @Published var tunesWindows = false
     @Published var askingToTest: Motor.Test?
     @Published var askingToRemove = false
     @Published var busy: String?

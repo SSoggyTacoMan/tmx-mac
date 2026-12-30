@@ -133,6 +133,10 @@ enum Pictures {
             model.page = page
             try await take(MainView(model: model), page == .forces ? "forces" : page.rawValue.lowercased(), size)
         }
+        model.page = .forces
+        (model.tunesTrucks, model.tunesWindows) = (true, true)
+        try await take(MainView(model: model), "forces-tuning", CGSize(width: size.width, height: 1100), dark: true)
+        (model.tunesTrucks, model.tunesWindows) = (false, false)
         for (name, file, dark) in [("Euro Truck Simulator 2", "game-ets2", false), ("Assetto Corsa", "game-windows", true), ("Grand Theft Auto V", "game-keys", false)] {
             if let game = model.library.first(where: { $0.name == name }) { model.open(game) }
             try await take(MainView(model: model), file, size, dark: dark)
