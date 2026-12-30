@@ -7,7 +7,7 @@ struct ForcesPage: View {
     var body: some View {
         Form {
             Section {
-                SliderRow("Strength", "How hard the wheel pushes back. 0% turns it off.", value: $model.state.feel.strength)
+                SliderRow("Strength", "How hard games can push the wheel. At 0%, they can't.", value: $model.state.feel.strength)
                 SliderRow("Rotation", "How far the wheel turns, from one end to the other.",
                           value: Binding(get: { Double(model.state.feel.rotation) }, set: { model.state.feel.rotation = Int(($0 / 10).rounded()) * 10 }), in: 270...Double(model.kind.furthest), unit: "°")
             } header: {
@@ -16,7 +16,7 @@ struct ForcesPage: View {
                 Text("Trucks turn 900°, rally cars about 540° and Formula cars about 360°. A game can have its own settings, on its page under Games.").foregroundStyle(.secondary)
             }
             trucks
-            if model.service || model.places.contains(where: \.isWindows) { windows }
+            if model.service || model.places.contains(where: { $0.isWindows && $0.installed }) { windows }
             Section("Games Without Force Feedback") {
                 SliderRow("Pull to centre", "These games don't move the wheel, so this app pulls it back to the middle.", value: $model.state.centring)
             }
