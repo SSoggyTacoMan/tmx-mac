@@ -114,7 +114,7 @@ final class Model: ObservableObject {
     private var appliedRotation = 0
     private var checkedBefore = false
     private var halfWay = 0
-    private var programs: [pid_t: (id: String?, path: String?)] = [:]
+    private var programs: [pid_t: (started: UInt64, id: String?, path: String?)] = [:]
 
     init(live: Bool = true, sendKey: @escaping (Int, Bool) -> Void = KeyboardDriver.post) {
         self.live = live
@@ -183,11 +183,21 @@ final class Model: ObservableObject {
         if steps != calibrator { calibrator = steps }
     }
 
+    /// When a process started, in microseconds. 0 if the system does not tell.
+    nonisolated static func start(of process: pid_t) -> UInt64 {
+        var info = proc_bsdinfo()
+        guard proc_pidinfo(process, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return 0 }
+        return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+    }
+
     private func checkSystem() {
-        // Asking the system what a program is takes long, even whether two are the same, so each is asked about once and known by its number.
+        // Asking the system what a program is takes long, even whether two are the same, so each is asked about once.
+        // It is known by its number and by when it started, because numbers are used again.
         programs = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
-            let id = app.processIdentifier
-            return id < 0 ? nil : (id, programs[id] ?? (app.bundleIdentifier, app.bundleURL?.path))
+            let id = app.processIdentifier, started = Self.start(of: id)
+            guard id >= 0 else { return nil }
+            if let known = programs[id], known.started == started { return (id, known) }
+            return (id, (started, app.bundleIdentifier, app.bundleURL?.path))
         }, uniquingKeysWith: { first, _ in first })
         var newMode = WheelMode.current()
         // A TMX is only passing through here. A T150 starts here, and stays until it is woken.
