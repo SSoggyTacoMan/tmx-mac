@@ -83,7 +83,7 @@ struct MenuBarPanel: View {
             if model.active == nil || model.gameSendsForces {
                 slider("Strength", "\(Int(model.chosenFeel.strength))%", Binding(get: { model.chosenFeel.strength }, set: { new in model.adjust { $0.strength = new } }), 0...100)
             } else { // this game sends no forces, so centring is all there is
-                slider("Centring", "\(Int(model.state.centring))%", $model.state.centring, 0...100)
+                slider("Pull to Centre", "\(Int(model.state.centring))%", $model.state.centring, 0...100)
             }
         }
         .disabled(model.forcesPaused)

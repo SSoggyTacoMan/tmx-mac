@@ -1,22 +1,26 @@
 import SwiftUI
 
-/// A slider in a form, with its value at the end.
+/// A slider in a form, with its value at the end, and what it does in a few plain words.
 struct SliderRow: View {
     let title: String
+    let detail: String?
     @Binding var value: Double
     var range = 0.0...100.0
     var unit = "%"
 
-    init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double> = 0...100, unit: String = "%") {
-        (self.title, _value, self.range, self.unit) = (title, value, range, unit)
+    init(_ title: String, _ detail: String? = nil, value: Binding<Double>, in range: ClosedRange<Double> = 0...100, unit: String = "%") {
+        (self.title, self.detail, _value, self.range, self.unit) = (title, detail, value, range, unit)
     }
 
     var body: some View {
-        LabeledContent(title) {
+        LabeledContent {
             HStack(spacing: 10) {
                 Slider(value: $value, in: range) { Text(title) }.labelsHidden().frame(minWidth: 120, maxWidth: 260)
                 Text("\(Int(value.rounded()))\(unit)").monospacedDigit().foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
             }
+        } label: {
+            Text(title)
+            if let detail { Text(detail) }
         }
     }
 }

@@ -17,10 +17,14 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: Binding<Page?>(get: { model.page }, set: { if let new = $0 { model.page = new } })) {
-                ForEach(Page.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                WheelRow(model: model).tag(Page.wheel)
+                Section {
+                    ForEach(Page.allCases.filter { $0 != .wheel }) { page in
+                        Label { Text(page.rawValue).padding(.leading, 5) } icon: { Image(systemName: page.symbol) }.frame(height: 32).tag(page)
+                    }
+                }
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 240)
-            .safeAreaInset(edge: .bottom) { status }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 280)
         } detail: {
             switch model.page {
             case .wheel: WheelPage(model: model)
@@ -43,20 +47,31 @@ struct MainView: View {
             Text("Put it on a stable surface. Keep fingers, hair and cables away from the spokes. To stop it at any time, disconnect it.")
         }
     }
+}
 
-    private var status: some View {
-        HStack(spacing: 8) {
-            if model.busy != nil {
-                ProgressView().controlSize(.small)
-            } else {
-                Image(systemName: "circle.fill").font(.system(size: 8))
-                    .foregroundStyle(model.mode == .joystick ? AnyShapeStyle(.green) : model.mode == .missing ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.orange))
+/// The wheel itself, at the top of the sidebar like the account in System Settings. Filled blue while it is connected, like a device in Control Center.
+private struct WheelRow: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        let isConnected = model.mode == .joystick
+        HStack(spacing: 11) {
+            ZStack {
+                Circle().fill(isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.14)))
+                if model.busy != nil {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: model.menuSymbol).font(.system(size: 18, weight: .medium)).foregroundStyle(isConnected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                }
             }
-            Text(model.statusTitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            Spacer()
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.wheelTitle).fontWeight(.semibold)
+                Text(model.statusTitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 7)
         .help(model.statusDetail)
         .accessibilityElement(children: .combine)
     }

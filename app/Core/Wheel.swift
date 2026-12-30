@@ -95,7 +95,7 @@ final class WheelReader {
 /// Goes through the same code and limits as the ETS2 plugin, and waits while a game has the motor.
 final class Motor {
     enum Test: String, CaseIterable, Identifiable {
-        case left = "Turn Left", right = "Turn Right", centre = "Centring", heavy = "Weight", bumps = "Bumps"
+        case left = "Turn Left", right = "Turn Right", centre = "Pull to Centre", heavy = "Heaviness", bumps = "Bumps"
         var id: String { rawValue }
 
         var explanation: String {

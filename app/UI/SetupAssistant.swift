@@ -239,7 +239,7 @@ private struct MotorStep: View {
         if model.runningTest != nil { return "Turn the wheel and let go" }
         if works { return "The motor works" }
         if asks { return "Did it pull back?" }
-        return model.feltMotor == false ? "Let's check a few things" : "Centring test"
+        return model.feltMotor == false ? "Let's check a few things" : "Quick test"
     }
 
     private var detail: String {

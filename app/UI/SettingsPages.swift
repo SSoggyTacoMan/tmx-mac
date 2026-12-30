@@ -1,62 +1,70 @@
 import SwiftUI
 
+/// The few settings that matter, each with what it does. The rest is one click away.
 struct ForcesPage: View {
     @ObservedObject var model: Model
 
     var body: some View {
         Form {
             Section {
-                FeelRows(feel: $model.state.feel, kind: model.kind)
+                SliderRow("Strength", "How hard games can push the wheel. At 0%, they can't.", value: $model.state.feel.strength)
+                SliderRow("Rotation", "How far the wheel turns, from one end to the other.",
+                          value: Binding(get: { Double(model.state.feel.rotation) }, set: { model.state.feel.rotation = Int(($0 / 10).rounded()) * 10 }), in: 270...Double(model.kind.furthest), unit: "°")
             } header: {
                 Text("All Games")
             } footer: {
-                Text("Trucks turn 900°, rally cars about 540° and Formula cars about 360°. Each game can have custom settings.").foregroundStyle(.secondary)
+                Text("Trucks turn 900°, rally cars about 540° and Formula cars about 360°. A game can have its own settings, on its page under Games.").foregroundStyle(.secondary)
             }
-            Section("Euro Truck Simulator 2 and American Truck Simulator") {
-                Picker("Preset", selection: Binding(get: { Preset.matching(model.settings.config) }, set: { if let new = $0 { model.settings.config = new.config() } })) {
-                    ForEach(Preset.allCases) { Text($0.rawValue).tag(Preset?.some($0)) }
-                    if Preset.matching(model.settings.config) == nil { Text("Custom").tag(Preset?.none) }
-                }
-                SliderRow("Centring at low speed", value: share(\.config.spring_standstill), in: 0...60)
-                SliderRow("Centring at high speed", value: share(\.config.spring_fast), in: 0...60)
-                SliderRow("Weight at low speed", value: share(\.config.damper_standstill), in: 0...60)
-                SliderRow("Weight at high speed", value: share(\.config.damper_fast), in: 0...60)
-                SliderRow("Cornering", value: share(\.config.lateral_gain, full: 0.15))
-                SliderRow("Bumps", value: share(\.config.bump_gain, full: 1))
-            }
-            Section {
-                SliderRow("Steering", value: share(\.steering_softness))
-                SliderRow("Accelerator", value: share(\.gas_softness))
-                SliderRow("Brake", value: share(\.brake_softness))
-            } header: {
-                Text("Softer Response in Truck Simulators")
-            } footer: {
-                Text("Reacts less to small movements. The full range stays available.").foregroundStyle(.secondary)
-            }
-            Section {
-                SliderRow("Motor", value: $model.state.windows.motor)
-                SliderRow("Steady forces", value: $model.state.windows.constant)
-                SliderRow("Vibration", value: $model.state.windows.periodic)
-                SliderRow("Centring", value: $model.state.windows.spring)
-                SliderRow("Weight", value: $model.state.windows.damper)
-            } header: {
-                Text("Windows Games")
-            } footer: {
-                Text("These games can use the full power of the motor. Raise it once you know how a game feels.").foregroundStyle(.secondary)
-            }
-            Section {
-                SliderRow("Centring", value: $model.state.centring)
-            } header: {
-                Text("Games Without Force Feedback")
-            } footer: {
-                Text("Pulls the wheel back to the centre.").foregroundStyle(.secondary)
+            trucks
+            if model.service || model.places.contains(where: { $0.isWindows && $0.installed }) { windows }
+            Section("Games Without Force Feedback") {
+                SliderRow("Pull to centre", "These games don't move the wheel, so this app pulls it back to the middle.", value: $model.state.centring)
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background { Backdrop() }
         .navigationTitle("Force Feedback")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Reset") { model.resetForces() }.help("Go back to the original forces") } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Reset") { model.resetForces() }.help("Go back to the original settings on this page") } }
+    }
+
+    private var trucks: some View {
+        let preset = Preset.matching(model.settings.config)
+        return Section("Euro Truck Simulator 2 and American Truck Simulator") {
+            LabeledContent {
+                Picker("Steering feel", selection: Binding(get: { preset }, set: { if let new = $0 { model.settings.config = new.config() } })) {
+                    ForEach(Preset.allCases) { Text($0.rawValue).tag(Preset?.some($0)) }
+                    if preset == nil { Text("Custom").tag(Preset?.none) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            } label: {
+                Text("Steering feel")
+                Text(preset?.explanation ?? "Your own mix. Choose another to replace it.")
+            }
+            DisclosureGroup("Fine-Tune", isExpanded: $model.tunesTrucks) {
+                SliderRow("Pull to centre when slow", value: share(\.config.spring_standstill), in: 0...60)
+                SliderRow("Pull to centre when fast", value: share(\.config.spring_fast), in: 0...60)
+                SliderRow("Heaviness when slow", value: share(\.config.damper_standstill), in: 0...60)
+                SliderRow("Heaviness when fast", value: share(\.config.damper_fast), in: 0...60)
+                SliderRow("Pull in corners", value: share(\.config.lateral_gain, full: 0.15))
+                SliderRow("Bumps in the road", value: share(\.config.bump_gain, full: 1))
+                SliderRow("Softer steering", "Small movements do less. All the way still counts in full.", value: share(\.steering_softness))
+                SliderRow("Softer accelerator", value: share(\.gas_softness))
+                SliderRow("Softer brake", value: share(\.brake_softness))
+            }
+        }
+    }
+
+    private var windows: some View {
+        Section("Windows Games") {
+            SliderRow("Motor power", "These games can use all of it. Start low, and raise it once you know the game.", value: $model.state.windows.motor)
+            DisclosureGroup("Fine-Tune", isExpanded: $model.tunesWindows) {
+                SliderRow("Pushes", "Most of what you feel in corners and crashes.", value: $model.state.windows.constant)
+                SliderRow("Vibration", value: $model.state.windows.periodic)
+                SliderRow("Pull to centre", value: $model.state.windows.spring)
+                SliderRow("Heaviness", value: $model.state.windows.damper)
+            }
+        }
     }
 
     private func share(_ key: WritableKeyPath<ffb_settings, Float>, full: Double = 1) -> Binding<Double> {
@@ -182,7 +190,7 @@ struct GeneralSettings: View {
                    Binding(get: { model.autoSwitch }, set: { model.install($0 ? "agent" : "agent-off", title: $0 ? "Turning On" : "Turning Off") }))
             toggle("Force feedback for Windows games", "Pauses while Euro Truck Simulator 2 or American Truck Simulator is running.",
                    Binding(get: { model.service }, set: { model.install($0 ? "service" : "service-off", title: $0 ? "Turning On" : "Turning Off") }))
-            toggle("Show in the menu bar", "Keeps the app running when you close its window, which keyboard mode and centring need.", $model.state.menuBar)
+            toggle("Show in the menu bar", "Keeps the app running when you close its window, so that keyboard mode and the pull to the centre keep working.", $model.state.menuBar)
             LabeledContent("Setup assistant") {
                 Button("Open…") {
                     model.setup = .welcome

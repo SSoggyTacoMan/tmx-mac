@@ -11,6 +11,14 @@ enum Preset: String, CaseIterable, Identifiable {
     case relaxed = "Relaxed", balanced = "Balanced", strong = "Strong"
     var id: String { rawValue }
 
+    var explanation: String {
+        switch self {
+        case .relaxed: return "Light and calm. Easy on the arms."
+        case .balanced: return "A bit of everything. Good to start with."
+        case .strong: return "Heavy steering and hard bumps."
+        }
+    }
+
     func config() -> ffb_config {
         var c = ffb_config_default()
         switch self {
