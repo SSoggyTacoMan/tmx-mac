@@ -620,7 +620,7 @@ final class Model: ObservableObject {
             guard let newest else { return message = "GitHub could not be reached. Try again later." }
             let version = newest.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
             guard Self.isNewer(version, than: Self.version) else { return message = "You have the newest version, \(Self.version)." }
-            guard let image = newest.assets.first(where: { $0.name.hasSuffix(".dmg") })?.browser_download_url else {
+            guard let image = newest.assets.first(where: { $0.name == "TMX-Control-Panel.dmg" })?.browser_download_url else {
                 return message = "Version \(version) has no app to download. Get it from the releases page instead."
             }
             update = (image, newest.assets.first { $0.name == "SHA256SUMS" }?.browser_download_url)
@@ -635,25 +635,12 @@ final class Model: ObservableObject {
         busy = "Downloading version \(version)"
         Task { [weak self] in
             do {
-                guard let self else { return }
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tmx-update-\(version)")
-                try? FileManager.default.removeItem(at: folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let image = folder.appendingPathComponent("TMX-Control-Panel.dmg")
-                let mount = folder.appendingPathComponent("image")
-                try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
-                let (downloaded, _) = try await URLSession.shared.download(from: update.image)
-                try FileManager.default.moveItem(at: downloaded, to: image)
-                try await check(image, against: update.sums)
-                busy = "Installing version \(version)"
-                _ = try await Self.run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path])
-                defer { Self.launch("/usr/bin/hdiutil", ["detach", "-quiet", mount.path]) { _, _ in } }
-                let app = mount.appendingPathComponent("TMX Control Panel.app")
-                guard FileManager.default.fileExists(atPath: app.path) else { throw UpdateError.noApp }
-                try replace(at: Self.destination, with: app)
-                self.update = nil
-                busy = nil
-                message = "Version \(version) is installed. The app opens again now."
+                try await Self.fetchAndInstall(update, version: version) { [weak self] text in
+                    Task { @MainActor in self?.busy = text }
+                }
+                self?.update = nil
+                self?.busy = nil
+                self?.message = "Version \(version) is installed. The app opens again now."
                 Self.launch("/usr/bin/open", ["-n", Self.destination.path]) { [weak self] status, _ in
                     guard let self else { return }
                     if status == 0 { NSApp?.terminate(nil) } else { self.message = "Installed. Open \(Self.destination.lastPathComponent) yourself." }
@@ -662,6 +649,33 @@ final class Model: ObservableObject {
                 self?.busy = nil
                 self?.message = (error as? UpdateError)?.text ?? "The update did not finish: \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// All the download, check, mount and swap work, off the main thread. Cleans up after itself either way.
+    nonisolated private static func fetchAndInstall(_ update: (image: URL, sums: URL?), version: String,
+                                                    progress: @MainActor @Sendable (String) -> Void) async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("tmx-update-\(version)")
+        try? files.removeItem(at: folder)
+        defer { try? files.removeItem(at: folder) }
+        let image = folder.appendingPathComponent("TMX-Control-Panel.dmg")
+        let mount = folder.appendingPathComponent("image")
+        try files.createDirectory(at: mount, withIntermediateDirectories: true)
+        let (downloaded, _) = try await URLSession.shared.download(from: update.image)
+        try files.moveItem(at: downloaded, to: image)
+        try await check(image, against: update.sums)
+        await progress("Installing version \(version)")
+        _ = try await run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path])
+        do {
+            let app = mount.appendingPathComponent("TMX Control Panel.app")
+            guard files.fileExists(atPath: app.path) else { throw UpdateError.noApp }
+            try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try replace(at: destination, with: app)
+            _ = try? await run("/usr/bin/hdiutil", ["detach", "-quiet", mount.path])
+        } catch {
+            _ = try? await run("/usr/bin/hdiutil", ["detach", "-quiet", mount.path])
+            throw error
         }
     }
 
@@ -674,13 +688,17 @@ final class Model: ObservableObject {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/TMX Control Panel.app")
     }
 
-    /// Moves the old app aside and copies the new one in its place, rolling back if the copy fails.
-    nonisolated private func replace(at place: URL, with app: URL) throws {
+    /// Moves the old app aside and copies the new one in its place. If the copy fails halfway,
+    /// clears the half-written app so the old one can move back.
+    nonisolated private static func replace(at place: URL, with app: URL) throws {
         let files = FileManager.default
         let old = place.deletingLastPathComponent().appendingPathComponent(".\(place.lastPathComponent).old-\(ProcessInfo.processInfo.processIdentifier)")
         try? files.removeItem(at: old)
         if files.fileExists(atPath: place.path) { try files.moveItem(at: place, to: old) }
-        do { try files.copyItem(at: app, to: place) } catch {
+        do {
+            try files.copyItem(at: app, to: place)
+        } catch {
+            try? files.removeItem(at: place)
             try? files.moveItem(at: old, to: place)
             throw error
         }
@@ -688,12 +706,14 @@ final class Model: ObservableObject {
     }
 
     /// Compares the image's digest with the release's SHA256SUMS. Without the file, says so rather than guessing.
-    nonisolated private func check(_ image: URL, against sums: URL?) async throws {
+    nonisolated private static func check(_ image: URL, against sums: URL?) async throws {
         guard let sums else { throw UpdateError.noChecksums }
         let (data, _) = try await URLSession.shared.data(from: sums)
-        let list = String(decoding: data, as: UTF8.self)
-        guard let wanted = list.split(separator: "\n").first(where: { $0.hasSuffix(image.lastPathComponent) })?
-            .split(separator: " ").first.map(String.init) else { throw UpdateError.noChecksums }
+        let wanted = String(decoding: data, as: UTF8.self).split(separator: "\n").first { line in
+            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
+            return fields.count == 2 && fields[1].trimmingCharacters(in: CharacterSet(charactersIn: "*")) == image.lastPathComponent
+        }?.split(separator: " ").first.map(String.init)
+        guard let wanted else { throw UpdateError.noChecksums }
         let digest = SHA256.hash(data: try Data(contentsOf: image)).map { String(format: "%02x", $0) }.joined()
         guard digest == wanted else { throw UpdateError.wrongChecksum }
     }
