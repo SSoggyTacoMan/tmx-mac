@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import UniformTypeIdentifiers
 
 /// A place the installer can set up, as listed by "install.sh games": ETS2, ATS, a CrossOver bottle or a Heroic game.
@@ -601,16 +602,120 @@ final class Model: ObservableObject {
 
     // MARK: Updates
 
+    private struct Release: Decodable {
+        let tag_name: String
+        let assets: [Asset]
+        struct Asset: Decodable { let name: String; let browser_download_url: URL }
+    }
+    /// The newest release's disk image and checksums, kept while the alert is up.
+    private var update: (image: URL, sums: URL?)?
+
     func lookForUpdate() {
         busy = "Looking for a new version"
+        update = nil
         Task {
             let address = URL(string: "https://api.github.com/repos/SSoggyTacoMan/tmx-mac/releases?per_page=1")!
-            struct Release: Decodable { let tag_name: String }
             let newest = (try? await URLSession.shared.data(from: address)).flatMap { try? JSONDecoder().decode([Release].self, from: $0.0) }?.first
             busy = nil
             guard let newest else { return message = "GitHub could not be reached. Try again later." }
             let version = newest.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
-            if Self.isNewer(version, than: Self.version) { newVersion = version } else { message = "You have the newest version, \(Self.version)." }
+            guard Self.isNewer(version, than: Self.version) else { return message = "You have the newest version, \(Self.version)." }
+            guard let image = newest.assets.first(where: { $0.name.hasSuffix(".dmg") })?.browser_download_url else {
+                return message = "Version \(version) has no app to download. Get it from the releases page instead."
+            }
+            update = (image, newest.assets.first { $0.name == "SHA256SUMS" }?.browser_download_url)
+            newVersion = version
+        }
+    }
+
+    /// Downloads the disk image from GitHub, checks it, puts the app where this one is and opens it.
+    func installUpdate() {
+        guard let update, let version = newVersion else { return }
+        newVersion = nil
+        busy = "Downloading version \(version)"
+        Task { [weak self] in
+            do {
+                guard let self else { return }
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tmx-update-\(version)")
+                try? FileManager.default.removeItem(at: folder)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let image = folder.appendingPathComponent("TMX-Control-Panel.dmg")
+                let mount = folder.appendingPathComponent("image")
+                try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+                let (downloaded, _) = try await URLSession.shared.download(from: update.image)
+                try FileManager.default.moveItem(at: downloaded, to: image)
+                try await check(image, against: update.sums)
+                busy = "Installing version \(version)"
+                _ = try await Self.run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path])
+                defer { Self.launch("/usr/bin/hdiutil", ["detach", "-quiet", mount.path]) { _, _ in } }
+                let app = mount.appendingPathComponent("TMX Control Panel.app")
+                guard FileManager.default.fileExists(atPath: app.path) else { throw UpdateError.noApp }
+                try replace(at: Self.destination, with: app)
+                self.update = nil
+                busy = nil
+                message = "Version \(version) is installed. The app opens again now."
+                Self.launch("/usr/bin/open", ["-n", Self.destination.path]) { [weak self] status, _ in
+                    guard let self else { return }
+                    if status == 0 { NSApp?.terminate(nil) } else { self.message = "Installed. Open \(Self.destination.lastPathComponent) yourself." }
+                }
+            } catch {
+                self?.busy = nil
+                self?.message = (error as? UpdateError)?.text ?? "The update did not finish: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Where the new app goes: next to this one when that folder can be written, else ~/Applications.
+    nonisolated private static var destination: URL {
+        let bundle = Bundle.main.bundleURL
+        if bundle.pathExtension == "app", FileManager.default.isWritableFile(atPath: bundle.deletingLastPathComponent().path) {
+            return bundle
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/TMX Control Panel.app")
+    }
+
+    /// Moves the old app aside and copies the new one in its place, rolling back if the copy fails.
+    nonisolated private func replace(at place: URL, with app: URL) throws {
+        let files = FileManager.default
+        let old = place.deletingLastPathComponent().appendingPathComponent(".\(place.lastPathComponent).old-\(ProcessInfo.processInfo.processIdentifier)")
+        try? files.removeItem(at: old)
+        if files.fileExists(atPath: place.path) { try files.moveItem(at: place, to: old) }
+        do { try files.copyItem(at: app, to: place) } catch {
+            try? files.moveItem(at: old, to: place)
+            throw error
+        }
+        try? files.removeItem(at: old)
+    }
+
+    /// Compares the image's digest with the release's SHA256SUMS. Without the file, says so rather than guessing.
+    nonisolated private func check(_ image: URL, against sums: URL?) async throws {
+        guard let sums else { throw UpdateError.noChecksums }
+        let (data, _) = try await URLSession.shared.data(from: sums)
+        let list = String(decoding: data, as: UTF8.self)
+        guard let wanted = list.split(separator: "\n").first(where: { $0.hasSuffix(image.lastPathComponent) })?
+            .split(separator: " ").first.map(String.init) else { throw UpdateError.noChecksums }
+        let digest = SHA256.hash(data: try Data(contentsOf: image)).map { String(format: "%02x", $0) }.joined()
+        guard digest == wanted else { throw UpdateError.wrongChecksum }
+    }
+
+    private enum UpdateError: Error {
+        case noApp, noChecksums, wrongChecksum, failed(String)
+        var text: String {
+            switch self {
+            case .noApp: "The downloaded image has no app in it. Get it from the releases page instead."
+            case .noChecksums: "The release has no checksums to check against, so nothing was installed."
+            case .wrongChecksum: "The download does not match its checksum. Nothing was installed - try again later."
+            case .failed(let why): "The update did not finish. \(why)"
+            }
+        }
+    }
+
+    /// Like `launch`, but throws instead of calling back, so async update steps can use it.
+    nonisolated private static func run(_ program: String, _ arguments: [String]) async throws -> String {
+        try await withCheckedThrowingContinuation { done in
+            launch(program, arguments) { status, output in
+                if status == 0 { done.resume(returning: output) } else { done.resume(throwing: UpdateError.failed(output)) }
+            }
         }
     }
 

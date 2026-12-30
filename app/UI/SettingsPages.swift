@@ -262,6 +262,7 @@ private struct Alerts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert("Version \(model.newVersion ?? "") Is Available", isPresented: Binding(get: { model.newVersion != nil }, set: { if !$0 { model.newVersion = nil } })) {
+                Button("Download and Install") { model.installUpdate() }
                 Button("Open Download Page") { NSWorkspace.shared.open(Model.project.appendingPathComponent("releases")) }
                 Button("Later", role: .cancel) {}
             }
