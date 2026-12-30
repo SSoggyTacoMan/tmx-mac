@@ -21,11 +21,13 @@ final class PedalModel: ModelKit {
             brake = makePedal(foot: SCNVector3(-74, 209, -121), lean: 25.3, arm: (x: -76.4, half: 22.4, y: 68.3, z: -89.4, lean: 18, from: -44, to: 120))
             gas = makePedal(foot: SCNVector3(78.5, 203.5, -127), lean: 45.2, arm: (x: 80.2, half: 21.3, y: 69.9, z: -97, lean: 18.5, from: -44, to: 118), upsideDown: true)
         case .brake, .gas:
-            super.init(origin: .zero, middle: SCNVector3(0, -4, -14), distance: 1100, angle: 10.6, view: (25, 10), size: 150)
+            super.init(origin: .zero, middle: SCNVector3(0, -4, -14), distance: 1100, angle: 10.6, view: (25, 10), size: 150, shadows: 1024)
             let pedal = makePedal(foot: SCNVector3(part == .brake ? 2 : -2, 0, 0), lean: 14, arm: (x: 0, half: 22, y: -141, z: 22, lean: 10, from: 56, to: 140), upsideDown: part == .gas)
             if part == .brake { brake = pedal } else { gas = pedal }
         }
         addRimLight()
+        let pedals = [brake, gas].compactMap { $0 }
+        join(moving: pedals.map(\.arm), glowing: pedals.flatMap(\.skin))
     }
 
     /// From behind and above, without a shadow: it draws the bright edges.

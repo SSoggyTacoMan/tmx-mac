@@ -114,7 +114,7 @@ final class Model: ObservableObject {
     private var appliedRotation = 0
     private var checkedBefore = false
     private var halfWay = 0
-    private var programs: [NSRunningApplication: (id: String?, path: String)] = [:]
+    private var programs: [pid_t: (id: String?, path: String?)] = [:]
 
     init(live: Bool = true, sendKey: @escaping (Int, Bool) -> Void = KeyboardDriver.post) {
         self.live = live
@@ -184,9 +184,10 @@ final class Model: ObservableObject {
     }
 
     private func checkSystem() {
-        // Asking the system what a program is takes long, so each is asked about once.
+        // Asking the system what a program is takes long, even whether two are the same, so each is asked about once and known by its number.
         programs = Dictionary(NSWorkspace.shared.runningApplications.compactMap { app in
-            (programs[app] ?? app.bundleURL.map { (app.bundleIdentifier, $0.path) }).map { (app, $0) }
+            let id = app.processIdentifier
+            return id < 0 ? nil : (id, programs[id] ?? (app.bundleIdentifier, app.bundleURL?.path))
         }, uniquingKeysWith: { first, _ in first })
         var newMode = WheelMode.current()
         // A TMX is only passing through here. A T150 starts here, and stays until it is woken.
@@ -215,7 +216,7 @@ final class Model: ObservableObject {
         if allowed != keyboardAllowed { keyboardAllowed = allowed }
 
         // The game that runs decides about rotation, strength and keyboard mode.
-        if let game = library.first(where: { entry in programs.values.contains { entry.contains(program: $0.path) } }) {
+        if let game = library.first(where: { entry in programs.values.contains { $0.path.map(entry.contains(program:)) ?? false } }) {
             if !activeIsRunning || active != game { (activeIsRunning, active) = (true, game) } // assigning alone would redraw every view
         } else if activeIsRunning {
             activeIsRunning = false

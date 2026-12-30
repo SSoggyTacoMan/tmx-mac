@@ -10,7 +10,7 @@ class ModelKit {
     private(set) var camera = SCNNode()
 
     /// The camera looks at the middle from a distance, turned to the side and raised by these angles, in degrees.
-    init(origin: CGPoint, middle: SCNVector3 = SCNVector3Zero, distance: Double, angle: Double, view: (turn: Double, height: Double) = (0, 0), size: Double) {
+    init(origin: CGPoint, middle: SCNVector3 = SCNVector3Zero, distance: Double, angle: Double, view: (turn: Double, height: Double) = (0, 0), size: Double, shadows: Double = 2048) {
         (self.origin, self.middle, self.view) = (origin, middle, view)
         scene.background.contents = NSColor.clear
         scene.lightingEnvironment.contents = Self.studio
@@ -31,7 +31,7 @@ class ModelKit {
         key.castsShadow = true
         key.shadowRadius = 9
         key.shadowSampleCount = 16
-        key.shadowMapSize = CGSize(width: 2048, height: 2048)
+        key.shadowMapSize = CGSize(width: shadows, height: shadows)
         key.shadowColor = NSColor(white: 0, alpha: 0.6)
         key.orthographicScale = size
         (key.zNear, key.zFar) = (size * 0.15, size * 4.7)
@@ -59,6 +59,119 @@ class ModelKit {
         boom.eulerAngles = SCNVector3((-view.height + p.y * 4) * degree, (view.turn - p.x * 6) * degree, 0)
         lamp.eulerAngles = SCNVector3(-p.y * 16 * degree, (view.turn * 0.4 + p.x * 34) * degree, 0)
         scene.lightingEnvironment.contentsTransform = SCNMatrix4MakeRotation(p.x * 24 * degree, 0, 1, 0)
+    }
+
+    // MARK: Fewer parts
+
+    /// Joins everything that never moves on its own and looks the same. Each part is drawn separately, so a hundred small ones cost more than a few large ones.
+    /// SceneKit's own flattenedClone() loses surfaces and whole parts of these models, so this is done by hand.
+    /// `moving` are the nodes that move, and `glowing` the materials that change.
+    func join(moving: [SCNNode], glowing: [SCNMaterial]) {
+        let moving = Set(moving.map(ObjectIdentifier.init)), glowing = Set(glowing.map(ObjectIdentifier.init))
+        SCNTransaction.flush() // before that, shapes made from an outline have no points yet
+
+        func joinParts(of root: SCNNode) {
+            var piles: [String: Pile] = [:], order: [String] = []
+            func collect(_ node: SCNNode, _ place: simd_double4x4, shadow: Bool) {
+                for child in node.childNodes where !moving.contains(ObjectIdentifier(child)) { collect(child, place * simd_double4x4(child.transform), shadow: shadow && child.castsShadow) }
+                guard let shape = node.geometry, let mesh = Mesh(shape) else { return }
+                for (n, triangles) in mesh.elements.enumerated() {
+                    let material = shape.materials[n % shape.materials.count]
+                    let look = glowing.contains(ObjectIdentifier(material)) ? "\(ObjectIdentifier(material))" : Self.look(of: material), key = "\(look) \(shadow)"
+                    if piles[key] == nil {
+                        piles[key] = Pile(material: material, shadow: shadow)
+                        order.append(key)
+                    }
+                    piles[key]!.add(mesh, triangles, at: place)
+                }
+                node.geometry = nil
+            }
+            for child in root.childNodes where !moving.contains(ObjectIdentifier(child)) {
+                collect(child, simd_double4x4(child.transform), shadow: child.castsShadow)
+                // What moves may hang on something that does not.
+                if !child.hasContent(besides: moving) { child.removeFromParentNode() }
+            }
+            for key in order { root.addChildNode(piles[key]!.node) }
+        }
+        // First those deepest down, so that nothing is joined twice.
+        var roots = [scene.rootNode]
+        scene.rootNode.enumerateHierarchy { node, _ in if moving.contains(ObjectIdentifier(node)) { roots.append(node) } }
+        for root in roots.reversed() { joinParts(of: root) }
+    }
+
+    /// The points and triangles of a shape, or nil if it has something that would get lost.
+    private struct Mesh {
+        var points: [SIMD3<Double>], normals: [SIMD3<Double>], places: [CGPoint], elements: [[UInt32]] = []
+
+        init?(_ shape: SCNGeometry) {
+            func values(_ kind: SCNGeometrySource.Semantic) -> [SIMD3<Double>]? {
+                guard let s = shape.sources(for: kind).first, s.usesFloatComponents, s.bytesPerComponent == 4 else { return nil }
+                return s.data.withUnsafeBytes { bytes in
+                    (0..<s.vectorCount).map { i in
+                        func part(_ n: Int) -> Double { n < s.componentsPerVector ? Double(bytes.loadUnaligned(fromByteOffset: s.dataOffset + i * s.dataStride + n * 4, as: Float.self)) : 0 }
+                        return SIMD3(part(0), part(1), part(2))
+                    }
+                }
+            }
+            guard shape.sources(for: .tangent).isEmpty, let points = values(.vertex), let normals = values(.normal), !points.isEmpty, points.count == normals.count else { return nil }
+            (self.points, self.normals) = (points, normals)
+            places = values(.texcoord)?.map { CGPoint(x: $0.x, y: $0.y) } ?? [CGPoint](repeating: .zero, count: points.count)
+            for e in shape.elements {
+                guard e.primitiveType == .triangles, e.bytesPerIndex == 2 || e.bytesPerIndex == 4, places.count == points.count else { return nil }
+                elements.append(e.data.withUnsafeBytes { bytes in
+                    (0..<e.primitiveCount * 3).map { e.bytesPerIndex == 2 ? UInt32(bytes.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self)) : bytes.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) }
+                })
+            }
+        }
+    }
+
+    /// Everything that looks the same, on its way to becoming one shape.
+    private struct Pile {
+        let material: SCNMaterial, shadow: Bool
+        private var points: [SCNVector3] = [], normals: [SCNVector3] = [], places: [CGPoint] = [], triangles: [UInt32] = []
+
+        init(material: SCNMaterial, shadow: Bool) { (self.material, self.shadow) = (material, shadow) }
+
+        mutating func add(_ mesh: Mesh, _ corners: [UInt32], at place: simd_double4x4) {
+            let turn = simd_double3x3(place.columns.0.xyz, place.columns.1.xyz, place.columns.2.xyz), forNormals = turn.inverse.transpose
+            let flips = turn.determinant < 0
+            var new = [UInt32](repeating: .max, count: mesh.points.count)
+            for corner in corners where new[Int(corner)] == .max {
+                let i = Int(corner)
+                new[i] = UInt32(points.count)
+                points.append(SCNVector3(turn * mesh.points[i] + place.columns.3.xyz))
+                normals.append(SCNVector3(simd_normalize(forNormals * mesh.normals[i])))
+                places.append(mesh.places[i])
+            }
+            for t in stride(from: 0, to: corners.count, by: 3) {
+                let three = [corners[t], corners[t + 1], corners[t + 2]].map { new[Int($0)] }
+                triangles += flips ? [three[1], three[0], three[2]] : three
+            }
+        }
+
+        var node: SCNNode {
+            let shape = SCNGeometry(sources: [SCNGeometrySource(vertices: points), SCNGeometrySource(normals: normals), SCNGeometrySource(textureCoordinates: places)],
+                                    elements: [SCNGeometryElement(indices: triangles, primitiveType: .triangles)])
+            shape.materials = [material]
+            let node = SCNNode(geometry: shape)
+            node.castsShadow = shadow
+            return node
+        }
+    }
+
+    private static func look(of m: SCNMaterial) -> String {
+        let maps = [m.diffuse, m.roughness, m.metalness, m.normal, m.multiply, m.emission, m.clearCoat, m.transparent].map { map -> String in
+            let t = map.contentsTransform
+            let what: String
+            switch map.contents {
+            case let color as NSColor: what = "\(color)"
+            case let number as NSNumber: what = "\(number)"
+            case let other?: what = "\(ObjectIdentifier(other as AnyObject))"
+            case nil: what = "-"
+            }
+            return "\(what) \(map.intensity) \(t.m11) \(t.m22) \(map.wrapS.rawValue)"
+        }
+        return ([m.lightingModel.rawValue, "\(m.isDoubleSided) \(m.writesToDepthBuffer)"] + maps).joined(separator: "|")
     }
 
     // MARK: Building blocks
@@ -208,7 +321,7 @@ class ModelKit {
     }
 
     func picture(_ size: CGSize, _ draw: @escaping (CGRect) -> Void) -> NSImage {
-        let scale = 6.0, bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
+        let scale = 4.0, bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
                                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         bitmap.size = size
         NSGraphicsContext.saveGraphicsState()
@@ -255,4 +368,14 @@ class ModelKit {
         return metal
     }
     static let brushed = WheelTextures.brushed()
+}
+
+private extension SIMD4<Double> {
+    var xyz: SIMD3<Double> { SIMD3(x, y, z) }
+}
+
+private extension SCNNode {
+    func hasContent(besides moving: Set<ObjectIdentifier>) -> Bool {
+        geometry != nil || light != nil || camera != nil || childNodes.contains { moving.contains(ObjectIdentifier($0)) || $0.hasContent(besides: moving) }
+    }
 }

@@ -27,7 +27,7 @@ enum WheelTextures {
     }
 
     /// Covers the whole wheel as seen from the front, 1032 units across.
-    static func leather(size: Int = 2048, grips: SIMD3<Float>? = nil) -> Leather {
+    static func leather(size: Int = 1536, grips: SIMD3<Float>? = nil) -> Leather {
         let unit = 1032 / Float(size)
         func place(_ i: Int, _ size: Int, _ unit: Float) -> (Float, Float) { ((Float(i % size) + 0.5) * unit - 516, 516 - (Float(i / size) + 0.5) * unit) }
 
