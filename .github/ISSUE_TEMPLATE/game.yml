@@ -1,5 +1,5 @@
 name: A game works, or doesn't
-description: Tell us how the wheel does in a game. This is the most useful thing you can report.
+description: Tell me how the wheel does in a game. This is the most useful thing you can report.
 labels: [game]
 body:
   - type: input

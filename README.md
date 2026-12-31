@@ -66,7 +66,7 @@ No kernel extension, no SIP changes, no admin password.
 | **Mac games that support wheels or joysticks**<br><sub>DiRT Rally, GRID Autosport, F1 2017, SnowRunner and others</sub> | Choose the wheel in the game | Centring only |
 | **Any other game** you can play with a keyboard | Keyboard mode | Centring only |
 
-Which games support wheels comes from [PCGamingWiki](https://www.pcgamingwiki.com). Most of them have **not** been tried with this app yet. If you try one, [tell us how it went](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=game.yml).
+Which games support wheels comes from [PCGamingWiki](https://www.pcgamingwiki.com). Most of them have **not** been tried with this app yet. If you try one, [tell me how it went](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=game.yml).
 
 Some online games don't run in CrossOver or Heroic because of their anti-cheat.
 
@@ -115,7 +115,7 @@ Still stuck? Open **Settings > About**, click **Copy Report**, and [open an issu
 
 ## Thrustmaster T150
 
-The T150 speaks the same language as the TMX, so this app supports it too, up to 1080°. **Nobody has tried that yet**, because the author has no T150. What it's based on:
+The T150 speaks the same language as the TMX, so this app supports it too, up to 1080°. **Nobody has tried that yet**, because I have no T150. What it's based on:
 
 - [crossover-wheel](https://github.com/renaudallard/crossover-wheel) measured the wake-up command, the reports and the forces on a real T150, on a Mac.
 - Its wake-up command is only sent after the wheel has answered that it is a T150.
@@ -124,7 +124,7 @@ The T150 speaks the same language as the TMX, so this app supports it too, up to
 
 <img src="docs/pictures/wheel-t150.jpg" width="880" alt="The app's main window with a Thrustmaster T150, with its blue grips and PlayStation buttons">
 
-If you have one, please [tell us how it goes](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=problem.yml).
+If you have one, please [tell me how it goes](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=problem.yml).
 
 ## Safety
 
@@ -168,7 +168,7 @@ More: [tools](docs/tools.md) · [ETS2 plugin](docs/ets2_plugin.md) · [USB proto
 
 ## Contributing
 
-The most useful thing is trying a game and [telling us how it went](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=game.yml). To add a game to the library, edit [app/games.json](app/games.json).
+The most useful thing is trying a game and [telling me how it went](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=game.yml). To add a game to the library, edit [app/games.json](app/games.json).
 
 ```bash
 make test       # all tests, no wheel needed, nothing is sent to one
