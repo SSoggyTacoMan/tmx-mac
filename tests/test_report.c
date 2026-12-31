@@ -134,23 +134,73 @@ static void test_layout_matches_descriptor(void)
     }
 }
 
-static void test_conversions(void)
+static void check_decode_error(const uint8_t *report, size_t len, enum tmx_report_status want)
 {
+    const struct tmx_input original = {
+        .steering = 0xdead, .brake = 1, .gas = 2, .clutch = 3, .buttons = 4, .hat = 5,
+    };
+    struct tmx_input in = original;
+
+    CHECK(tmx_report_decode(report, len, &in) == want);
+    CHECK(in.steering == original.steering && in.brake == original.brake && in.gas == original.gas &&
+          in.clutch == original.clutch && in.buttons == original.buttons && in.hat == original.hat);
+}
+
+static void test_decode_errors(void)
+{
+    uint8_t r[TMX_REPORT_LEN] = {
+        TMX_REPORT_ID, [3] = 0xff, [4] = 0x03, [5] = 0xff, [6] = 0x03,
+        [7] = 0xff, [8] = 0x03, [14] = 0x0f,
+    };
+
+    check_decode_error(NULL, 0, TMX_REPORT_WRONG_LENGTH);
+    for (size_t len = 1; len < sizeof r; len++)
+        check_decode_error(r, len, TMX_REPORT_WRONG_LENGTH);
+    r[0] = 0;
+    check_decode_error(r, sizeof r, TMX_REPORT_OTHER_ID);
+    r[0] = TMX_REPORT_ID;
+
+    for (unsigned pedal = 0; pedal < 3; pedal++) {
+        const unsigned offset = 3 + 2 * pedal;
+
+        r[offset] = 0x00;
+        r[offset + 1] = 0x04; /* 1024, one above the pedal maximum. */
+        check_decode_error(r, sizeof r, TMX_REPORT_OUT_OF_RANGE);
+        r[offset] = 0xff;
+        r[offset + 1] = 0x03;
+    }
+}
+
+static void test_decode_bit_fields(void)
+{
+    uint8_t r[TMX_REPORT_LEN] = {TMX_REPORT_ID, [11] = 0xff, [12] = 0xff, [14] = 0x0f};
     struct tmx_input in;
 
+    CHECK(tmx_report_decode(r, sizeof r, &in) == TMX_REPORT_OK);
+    CHECK(in.buttons == (1u << TMX_BUTTON_COUNT) - 1);
+    for (unsigned hat = 0; hat < 16; hat++) {
+        r[14] = (uint8_t)(0xa0 | hat); /* The high nibble is padding. */
+        CHECK(tmx_report_decode(r, sizeof r, &in) == TMX_REPORT_OK);
+        CHECK(in.hat == (hat <= 7 ? (int)hat : TMX_HAT_RELEASED));
+    }
+}
+
+static void test_conversions(void)
+{
     CHECK_NEAR(tmx_steering_degrees(0, 900), -450, 1e-9);
     CHECK_NEAR(tmx_steering_degrees(65535, 900), 450, 1e-9);
     CHECK_NEAR(tmx_steering_degrees(32768, 900), 0, 0.01);
     CHECK_NEAR(tmx_pedal_pressed(1023, true), 0, 1e-9);
     CHECK_NEAR(tmx_pedal_pressed(0, true), 1, 1e-9);
     CHECK_NEAR(tmx_pedal_pressed(1023, false), 1, 1e-9);
-    CHECK(tmx_report_decode(NULL, 0, &in) == TMX_REPORT_WRONG_LENGTH);
 }
 
 int main(void)
 {
     test_fixtures();
     test_layout_matches_descriptor();
+    test_decode_errors();
+    test_decode_bit_fields();
     test_conversions();
     return check_report("report");
 }

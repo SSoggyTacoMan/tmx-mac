@@ -171,7 +171,8 @@ More: [tools](docs/tools.md) · [ETS2 plugin](docs/ets2_plugin.md) · [USB proto
 The most useful thing is trying a game and [telling me how it went](https://github.com/SSoggyTacoMan/tmx-mac/issues/new?template=game.yml). To add a game to the library, edit [app/games.json](app/games.json).
 
 ```bash
-make test       # all tests, no wheel needed, nothing is sent to one
+make unit       # portable C tests on Linux or macOS, with address and undefined behavior sanitizers
+make test       # all tests on macOS, no wheel needed, nothing is sent to one
 make app        # the control panel, in build/
 make pictures   # photographs every page, for the README
 ```

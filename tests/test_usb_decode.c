@@ -60,6 +60,10 @@ static void test_problems(void)
 {
     CHECK(decode("04 03 09 04") == 1); /* a string descriptor */
     CHECK_CONTAINS(output, "does not start with a configuration");
+    CHECK(decode("08 02 09 00 00 01 00 80 32") == 1); /* short configuration header */
+    CHECK_CONTAINS(output, "does not start with a configuration");
+    CHECK(decode("09 03 09 00 00 01 00 80 32") == 1); /* wrong descriptor type */
+    CHECK_CONTAINS(output, "does not start with a configuration");
     CHECK(decode("09 02 09 00 00 01 00 80") == 1); /* cut off */
     CHECK(decode("09 02 09 00 00 01 00 80 32") == 0);
     CHECK(decode("09 02 20 00 00 01 00 80 32") == 1);
@@ -87,9 +91,19 @@ static void test_alternate_settings_and_unknown(void)
     CHECK_CONTAINS(output, "OTHER 04 ff aa bb");
 }
 
+static void test_control_and_bulk_endpoints(void)
+{
+    CHECK(decode("09 02 20 00 01 01 00 80 32"
+                 "09 04 00 00 02 ff 47 d0 00"
+                 "07 05 02 00 40 00 00"
+                 "07 05 81 02 00 02 00") == 0);
+    CHECK_CONTAINS(output, "ENDPOINT address=0x02 (OUT) type=control maxPacket=64 bInterval=0");
+    CHECK_CONTAINS(output, "ENDPOINT address=0x81 (IN) type=bulk maxPacket=512 bInterval=0");
+}
+
 static void test_hex(void)
 {
-    uint8_t b[2];
+    uint8_t b[3];
     size_t n;
 
     CHECK(hex_parse("0aFf", b, 2, &n) && n == 2 && b[0] == 0x0a && b[1] == 0xff);
@@ -99,7 +113,12 @@ static void test_hex(void)
     CHECK(!hex_parse("0a f", b, 2, &n));
     CHECK(!hex_parse("0a zz", b, 2, &n));
     CHECK(!hex_parse("0x0a", b, 2, &n));
+    CHECK(!hex_parse(" \t\r\n\v\f", b, 2, &n));
+    CHECK(!hex_parse("0 0", b, 2, &n));
+    CHECK(!hex_parse("00", b, 0, &n));
+    b[2] = 0xa5;
     CHECK(!hex_parse("01 02 03", b, 2, &n));
+    CHECK(b[2] == 0xa5); /* A rejected byte must not overflow the supplied capacity. */
 }
 
 int main(void)
@@ -107,6 +126,7 @@ int main(void)
     test_real_descriptors();
     test_problems();
     test_alternate_settings_and_unknown();
+    test_control_and_bulk_endpoints();
     test_hex();
     free(output);
     return check_report("usb_decode");
