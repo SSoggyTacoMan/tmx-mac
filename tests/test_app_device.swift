@@ -142,6 +142,21 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
     model.startCalibration()
     check(wait(10) { model.busy == nil })
     equal(model.calibrationProblem, Motor.unavailable)
+    model.test(.left)
+    check(wait { model.runningTest == nil })
+    equal(model.message, Motor.unavailable)
+    model.message = nil
+    model.loosen()
+    check(wait { model.busy == nil })
+    equal(model.message, Motor.unavailable)
+    model.busy = "Already preparing"
+    model.test(.right)
+    model.testMotorInSetup()
+    model.startCalibration()
+    equal(model.busy, "Already preparing")
+    equal(model.runningTest, nil)
+    equal(model.calibrator, nil)
+    model.busy = nil
     setFake("present", 1)
 
     // Running a program of the app. Outside an app there is none to run, which is reported.
@@ -192,6 +207,114 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
 
     model.stopCalibration(because: "why")
     equal(model.calibrationProblem, "why")
+}
+
+@MainActor func testModelStateTransitions() {
+    let model = Model(live: false)
+    let games = [GameEntry(id: "truck", name: "Truck", route: .plugin, steam: 227300),
+                 GameEntry(id: "ats", name: "American Truck", route: .plugin, steam: 270880),
+                 GameEntry(id: "windows", name: "Rally", route: .windows),
+                 GameEntry(id: "keys", name: "Blocks", route: .keys)]
+    model.library = games
+    model.filter = .wheel
+    equal(model.shownGames, Array(games.prefix(3)))
+    model.search = "TRUCK"
+    equal(model.shownGames, Array(games.prefix(2)))
+    model.search = "missing"
+    equal(model.shownGames, [])
+    model.path = ["missing"]
+    equal(model.selected, nil)
+    equal(model.place(for: games[0]), nil)
+    model.places = [SetupPlace(kind: "ats", name: "ATS", path: "/ats", installed: false)]
+    equal(model.place(for: games[1]), model.places[0])
+    equal(model.place(for: games[2]), nil)
+
+    for game in games {
+        model.active = game
+        for enabled in [true, false] {
+            model.useKeys(enabled, for: game)
+            equal(model.keysAreOn, enabled)
+            equal(model.state.modes[game.id], enabled == (game.route == .keys) ? nil : enabled)
+            equal(model.gameSendsForces, game.route == .plugin || (game.route == .windows && !enabled))
+        }
+    }
+    let game = games[2]
+    model.active = game
+    model.state.games[game.id] = Feel(rotation: 1080, strength: 75)
+    model.forcesPaused = true
+    equal(model.chosenFeel, Feel(rotation: 900, strength: 75))
+    equal(model.feel.strength, 0)
+    model.state.calibration.kind = .t150
+    equal(model.chosenFeel.rotation, 1080)
+    model.resetForces()
+    equal(model.state.games[game.id], Feel(rotation: 1080, strength: 75))
+    equal(model.chosenFeel.strength, 75)
+    model.useKeys(true, for: game)
+    equal(model.state.modes[game.id], true)
+    model.forget(game)
+    equal(model.state.games[game.id], nil)
+    equal(model.state.modes[game.id], nil)
+
+    model.setup = nil
+    model.continueSetup()
+    model.goBackInSetup()
+    equal(model.setup, nil)
+    model.setup = .welcome
+    model.goBackInSetup()
+    equal(model.setup, .welcome)
+    model.setup = .calibrate
+    model.calibrator = Calibrator(old: Calibration(), rotation: 900)
+    model.triedMotor = true
+    model.feltMotor = true
+    model.continueSetup()
+    equal(model.setup, .motor)
+    equal(model.calibrator, nil)
+    check(!model.triedMotor && model.feltMotor == nil)
+    let calibration = model.state.calibration
+    model.saveCalibration()
+    equal(model.state.calibration, calibration)
+    model.test(.left)
+    model.testMotorInSetup()
+    model.startCalibration()
+    model.install("agent", title: "Must not run")
+    model.switchNow()
+    model.refresh()
+    model.installUpdate()
+    equal(model.runningTest, nil)
+    equal(model.busy, nil)
+    equal(model.calibrator, nil)
+}
+
+@MainActor func testModelSaveFailure() throws {
+    let folder = testHome.appendingPathComponent("save-failure-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer {
+        unsetenv("TMXFFB_SETTINGS")
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let path = folder.appendingPathComponent("missing/settings.ini").path
+    check(setenv("TMXFFB_SETTINGS", path, 1) == 0)
+    let model = quietModel()
+    model.state.feel = Feel(rotation: 360, strength: 25)
+    model.saveNow()
+    check(model.message?.hasPrefix("Your settings could not be saved.") == true)
+    check(!FileManager.default.fileExists(atPath: path))
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("missing"), withIntermediateDirectories: true)
+    model.message = nil
+    model.state.feel.strength = 35
+    model.saveNow()
+    equal(model.message, nil)
+    let saved = try String(contentsOfFile: path, encoding: .utf8)
+    check(saved.contains("strength") && saved.contains("0.35"), saved)
+    let restored = Model(live: false)
+    restored.load()
+    equal(restored.state.feel, Feel(rotation: 360, strength: 35))
+    try Data("not json".utf8).write(to: Model.support.appendingPathComponent("panel.json"))
+    let fallback = Model(live: false)
+    fallback.load()
+    equal(fallback.state.feel.rotation, 360)
+    check(abs(fallback.state.feel.strength - 35) < 0.001)
+    model.shutDown()
 }
 
 @MainActor func testArtwork() throws {
