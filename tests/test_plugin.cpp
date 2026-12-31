@@ -207,8 +207,15 @@ void test_input(void *lib, fake_fn fake, const std::string &path, const scs_tele
     CHECK_NEAR(state.at("abackward"), 1, 1e-6);
     CHECK(state.at("aforward") == 0 && state.at("activate") == 1 && state.at("gearup") == 0);
     fake("present", 0); /* unplugged with the brake pressed */
-    usleep(60000);
-    poll_input();
+    for (int i = 0; i < 200; i++) {
+        usleep(10000);
+        poll_input();
+        bool released = true;
+        for (const auto &s : state)
+            released = released && s.second == 0;
+        if (released)
+            break;
+    }
     for (const auto &s : state)
         CHECK(s.second == 0);
     fake("present", 1);

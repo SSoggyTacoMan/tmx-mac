@@ -1,5 +1,6 @@
 #include <math.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "check.h"
 #include "ffb_gate.h"
@@ -278,6 +279,197 @@ static void test_settings(void)
     CHECK(ffb_settings_parse(&s, "x\nstrength = 0.25\ny") == 1 && s.strength == 0.25f);
 }
 
+static void test_clamp(void)
+{
+    struct ffb_command c = ffb_command_clamp((struct ffb_command){0.1f, 0.2f, 0.25f});
+
+    CHECK(c.spring == 0.1f && c.damper == 0.2f && c.force == 0.25f); /* in range: untouched */
+    c = ffb_command_clamp((struct ffb_command){-1, 5, -99});
+    CHECK(c.spring == 0 && c.damper == FFB_CAP_DAMPER && c.force == -FFB_CAP_FORCE);
+    CHECK(is_zero(ffb_command_clamp((struct ffb_command){NAN, 0, 0})));
+    CHECK(is_zero(ffb_command_clamp((struct ffb_command){0, INFINITY, 0})));
+    CHECK(is_zero(ffb_command_clamp((struct ffb_command){0, 0, -INFINITY})));
+}
+
+static void test_model_edges(void)
+{
+    struct ffb_config cfg = ffb_config_default();
+    struct ffb_state st;
+    struct ffb_input in = driving(15);
+    struct ffb_command c;
+
+    /* a negative dt is no time passing either: hold */
+    cfg.slew_per_s = 1000;
+    in.steering = 0.5f;
+    in.lateral_accel = -100;
+    ffb_model_reset(&st);
+    c = ffb_model_step(&cfg, &st, &in);
+    CHECK(c.force > 0);
+    in.dt = -0.5f;
+    CHECK(ffb_model_step(&cfg, &st, &in).force == c.force);
+
+    /* a held frame (dt = 0) is not recorded as bump history */
+    cfg = ffb_config_default();
+    in = driving(15);
+    in.deflection[0] = in.deflection[1] = 0;
+    ffb_model_reset(&st);
+    CHECK(ffb_model_step(&cfg, &st, &in).force == 0);
+    in.deflection[0] = 1.0f;
+    in.dt = 0;
+    CHECK(ffb_model_step(&cfg, &st, &in).force == 0);
+    in.dt = DT;
+    CHECK(ffb_model_step(&cfg, &st, &in).force < 0); /* the held frame was not stored */
+
+    /* the force limit itself is clamped into range */
+    in = driving(15);
+    in.steering = 0.5f;
+    in.lateral_accel = -100;
+    cfg.force_limit = -5;
+    CHECK(settle(&cfg, in).force == 0);
+    cfg.force_limit = 100;
+    CHECK_NEAR(settle(&cfg, in).force, FFB_CAP_FORCE, 1e-6);
+
+    /* a negative slew is treated as zero: the force never moves */
+    cfg = ffb_config_default();
+    cfg.slew_per_s = -1;
+    ffb_model_reset(&st);
+    CHECK(ffb_model_step(&cfg, &st, &in).force == 0);
+    CHECK(settle(&cfg, in).force == 0);
+
+    /* cornering and bumps share one limit */
+    cfg = ffb_config_default();
+    cfg.slew_per_s = 1000;
+    cfg.force_limit = 0.2f;
+    in = driving(15);
+    in.steering = 0.2f;
+    in.lateral_accel = -3; /* cornering alone: 3 * lateral_gain = 0.15 */
+    in.deflection[0] = in.deflection[1] = 0;
+    CHECK_NEAR(settle(&cfg, in).force, 3 * cfg.lateral_gain, 1e-5);
+    ffb_model_reset(&st);
+    ffb_model_step(&cfg, &st, &in);
+    in.deflection[1] = 0.5f; /* a bump on top: together capped at the limit */
+    CHECK_NEAR(ffb_model_step(&cfg, &st, &in).force, 0.2f, 1e-5);
+
+    /* cornering still pushes with the wheels off the ground */
+    in = driving(15);
+    in.steering = 0.2f;
+    in.lateral_accel = -3;
+    in.on_ground[0] = in.on_ground[1] = false;
+    CHECK_NEAR(settle(&cfg, in).force, 3 * cfg.lateral_gain, 1e-5);
+
+    /* the spring blend at speed == speed_scale is exp(-1) of the way from fast to standstill */
+    cfg = ffb_config_default();
+    CHECK_NEAR(settle(&cfg, driving(cfg.speed_scale)).spring,
+               cfg.spring_fast + (cfg.spring_standstill - cfg.spring_fast) * expf(-1.0f), 1e-6);
+}
+
+static void test_gate_edges(void)
+{
+    const struct ffb_command strong = {5, 5, -5};
+    struct recorder r = {0};
+    struct ffb_gate g;
+
+    ffb_gate_init(&g, record, &r);
+    ffb_gate_stop(&g); /* stopping a fresh gate still sends one zero */
+    CHECK(r.calls == 1 && is_zero(r.last));
+
+    ffb_gate_submit(&g, 0, strong); /* submit revives it after a stop */
+    CHECK(r.calls == 2 && r.last.spring == FFB_CAP_SPRING && r.last.force == -FFB_CAP_FORCE);
+    ffb_gate_tick(&g, FFB_STALE_AFTER_S); /* exactly at the limit: still live */
+    CHECK(r.calls == 2);
+    ffb_gate_tick(&g, FFB_STALE_AFTER_S + 1e-9);
+    CHECK(r.calls == 3 && is_zero(r.last));
+    ffb_gate_submit(&g, 1, strong);
+    CHECK(r.calls == 4 && r.last.spring == FFB_CAP_SPRING);
+    ffb_gate_tick(&g, 1 + FFB_STALE_AFTER_S);
+    CHECK(r.calls == 4);
+}
+
+/* Run last. Environment changes are local to this test process. */
+static void test_settings_path(void)
+{
+    char path[128];
+
+    CHECK(setenv("TMXFFB_SETTINGS", "/tmp/tmx-ffb-test.ini", 1) == 0);
+    CHECK(ffb_settings_path(path, sizeof path) && !strcmp(path, "/tmp/tmx-ffb-test.ini"));
+    CHECK(!ffb_settings_path(path, 8));
+    CHECK(setenv("TMXFFB_SETTINGS", "no_slash", 1) == 0);
+    CHECK(!ffb_settings_path(path, sizeof path));
+    CHECK(unsetenv("TMXFFB_SETTINGS") == 0);
+    CHECK(setenv("HOME", "/home/tmx", 1) == 0);
+    CHECK(ffb_settings_path(path, sizeof path) &&
+          !strcmp(path, "/home/tmx/Library/Application Support/tmxffb/settings.ini"));
+    CHECK(unsetenv("HOME") == 0);
+    CHECK(!ffb_settings_path(path, sizeof path));
+}
+
+static void test_settings_load(void)
+{
+    const struct ffb_settings d = ffb_settings_default();
+    struct ffb_settings s;
+    const char contents[] = "strength = 0.25\nbogus = 1\nspring_fast = 0.5\n";
+    char path[] = "/tmp/tmx-ffb-test-XXXXXX";
+    int bad = -1;
+    const int fd = mkstemp(path);
+
+    CHECK(fd >= 0);
+    if (fd < 0)
+        return;
+    CHECK(write(fd, contents, sizeof contents - 1) == (ssize_t)(sizeof contents - 1));
+    CHECK(close(fd) == 0);
+    CHECK(ffb_settings_load(&s, path, &bad) && bad == 2);
+    CHECK(s.strength == 0.25f && s.config.spring_fast == 0.5f && s.rotation == d.rotation);
+    CHECK(unlink(path) == 0);
+    CHECK(!ffb_settings_load(&s, path, &bad) && bad == 0 && !memcmp(&s, &d, sizeof d));
+}
+
+static void test_settings_edges(void)
+{
+    const struct ffb_settings d = ffb_settings_default();
+    struct ffb_settings s = d;
+    char text[8192];
+
+    CHECK(ffb_settings_parse(&s, "") == 0 && !memcmp(&s, &d, sizeof d));
+    CHECK(ffb_settings_parse(&s, "nope\nstrength = 0.5\nworse = 1") == 1 && s.strength == 0.5f);
+    s = d;
+    CHECK(ffb_settings_parse(&s, "strength=0.5") == 0 && s.strength == 0.5f);
+    CHECK(ffb_settings_parse(&s, "button1 = none") == 0 && !*s.action[0]);
+    CHECK(ffb_settings_parse(&s, "button4 = my_action2") == 0 && !strcmp(s.action[3], "my_action2"));
+    s = d;
+    CHECK(ffb_settings_parse(&s, "rotation = -1") == 1 && s.rotation == d.rotation);
+    CHECK(ffb_settings_parse(&s, "log_every = 0") == 0 && s.log_every == 0);
+
+    /* formatting says what the file is and what the buttons do */
+    CHECK(ffb_settings_format(&d, text, sizeof text));
+    CHECK_CONTAINS(text, "# TMX force feedback");
+    CHECK_CONTAINS(text, "strength");
+    CHECK_CONTAINS(text, "geardown # left paddle");
+    s = d;
+    s.action[0][0] = '\0'; /* unassigned formats as none */
+    CHECK(ffb_settings_format(&s, text, sizeof text));
+    CHECK(!strstr(text, "geardown"));
+    CHECK_CONTAINS(text, "= none");
+
+    /* softening never grows the position and keeps its sign */
+    for (float soft = 0; soft <= 1; soft += 0.25f)
+        for (float x = -1; x <= 1; x += 0.05f) {
+            const float y = ffb_soften(x, soft);
+
+            CHECK(fabsf(y) <= fabsf(x) + 1e-6f);
+            CHECK(x == 0 ? y == 0 : (y > 0) == (x > 0));
+        }
+
+    /* the wheel centre is clamped at FFB_CENTRE_MAX either way */
+    for (unsigned raw = 0; raw < 65536; raw += 4096) {
+        CHECK(ffb_wheel_position(raw, 100, 900) == ffb_wheel_position(raw, FFB_CENTRE_MAX, 900));
+        CHECK(ffb_wheel_position(raw, -100, 900) == ffb_wheel_position(raw, -FFB_CENTRE_MAX, 900));
+    }
+
+    /* raw pedal values past the calibration are full, before it nothing */
+    CHECK_NEAR(ffb_pedal_position(600, 0, 500), 1, 1e-6);
+    CHECK_NEAR(ffb_pedal_position(0, 0, 500), 0, 1e-6);
+}
+
 int main(void)
 {
     test_settings();
@@ -287,5 +479,11 @@ int main(void)
     test_slew_and_time();
     test_bad_input_and_config();
     test_gate();
+    test_clamp();
+    test_model_edges();
+    test_gate_edges();
+    test_settings_edges();
+    test_settings_load();
+    test_settings_path();
     return check_report("ffb");
 }

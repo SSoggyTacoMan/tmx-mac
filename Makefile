@@ -1,5 +1,6 @@
 # Builds the TMX tools and the ETS2 plugin. Needs only the Xcode Command Line Tools.
 #   make        build everything into build/
+#   make unit   run portable C tests on Linux or macOS.
 #   make test   build and run every test. Sends nothing to any device.
 
 CFLAGS := -std=c11 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
@@ -16,7 +17,8 @@ SWIFTFLAGS :=
 
 HEADERS := $(wildcard src/*/*.h tools/probe/*.h tests/*.h)
 TOOLS := build/crossover-wheeld build/tmx-switch build/tmx-watch build/tmx-ffb build/tmx-decode build/usb_descriptors
-TESTS := build/test_switch build/test_report build/test_usb_decode build/test_ffb build/test_wheel build/test_measure build/test_lock
+UNIT_TESTS := build/test_switch build/test_report build/test_usb_decode build/test_ffb build/test_wheel build/test_measure
+TESTS := $(UNIT_TESTS) build/test_lock
 
 all: $(TOOLS) build/tmxffb.dylib
 
@@ -169,7 +171,7 @@ dmg: app
 	cp -R "$(APP)" build/dmg/ && ln -s /Applications build/dmg/Applications
 	hdiutil create -quiet -volname "TMX Control Panel" -srcfolder build/dmg -format UDZO build/TMX-Control-Panel.dmg
 
-.PHONY: all app dll dmg pictures test clean
+.PHONY: all app dll dmg pictures unit test clean
 
 build/test_switch: tests/test_switch.c src/init/tmx_switch.c
 build/test_report: tests/test_report.c src/watch/tmx_report.c src/common/hex.c
@@ -177,8 +179,13 @@ build/test_usb_decode: tests/test_usb_decode.c tools/probe/usb_decode.c src/comm
 build/test_ffb: tests/test_ffb.c src/ffb/ffb_model.c src/ffb/ffb_gate.c src/ffb/ffb_settings.c
 build/test_wheel: tests/test_wheel.c src/ffb/tmx_wheel.c src/ffb/ffb_model.c src/common/hex.c
 build/test_measure: tests/test_measure.c src/ffb/measure.c src/ffb/tmx_wheel.c src/ffb/ffb_model.c
-$(filter-out build/test_lock,$(TESTS)): $(HEADERS) | build
-	$(CC) $(CFLAGS) $(SAN) $(INC) $(filter %.c,$^) -o $@
+
+unit: $(UNIT_TESTS)
+	@set -e; for t in $^; do ./$$t; done
+
+# Expose open_memstream with strict C11 on Linux.
+$(UNIT_TESTS): $(HEADERS) | build
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(SAN) $(INC) $(filter %.c,$^) -lm -o $@
 
 build/test_plugin: tests/test_plugin.cpp tests/check.h | build
 	$(CXX) $(CXXFLAGS) $(GAME) -isystem $(SDK) $< -o $@

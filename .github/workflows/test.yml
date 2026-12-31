@@ -30,6 +30,14 @@ jobs:
           jq -e 'length > 50 and all(.[]; .name and .kind and .style and (.rotation >= 270 and .rotation <= 900))' app/games.json
           test "$(jq -r '.[].name' app/games.json | sort | uniq -d | wc -l)" -eq 0
 
+  unit:
+    name: C unit tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j2 unit CC="clang -Werror"
+
   windows-build:
     name: Build the Windows part
     runs-on: ubuntu-24.04
@@ -181,7 +189,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, windows-test, wine-test, mac, sanitize, coverage, app]
+    needs: [lint, unit, windows-test, wine-test, mac, sanitize, coverage, app]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
