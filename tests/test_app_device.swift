@@ -145,6 +145,7 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
     model.test(.left)
     check(wait { model.runningTest == nil })
     equal(model.message, Motor.unavailable)
+    model.message = nil
     model.loosen()
     check(wait { model.busy == nil })
     equal(model.message, Motor.unavailable)
@@ -248,6 +249,8 @@ let testHome = FileManager.default.homeDirectoryForCurrentUser
     model.resetForces()
     equal(model.state.games[game.id], Feel(rotation: 1080, strength: 75))
     equal(model.chosenFeel.strength, 75)
+    model.useKeys(true, for: game)
+    equal(model.state.modes[game.id], true)
     model.forget(game)
     equal(model.state.games[game.id], nil)
     equal(model.state.modes[game.id], nil)
